@@ -111,3 +111,19 @@ See those files before redistributing or offering hosted services.
 - The Forge / AUTOMATIC1111 community - for the extension ecosystem this plugs into
 
 **Forge Neo 2.34**  RES4LYF samplers now load without PyWavelets. Only wavelet noise needs it. For that option, run `venv\Scripts\python.exe -m pip install PyWavelets` from the Forge folder on Windows.
+# Ideogram4Scheduler
+
+The Schedule type dropdown includes **Ideogram4Scheduler** for Ideogram 4.6.
+It matches ComfyUI's bounded logit-normal schedule: mu 1.25, std 2.25,
+alpha 0.25, resolution reference 512², ending at zero. Use the model's native
+flow-matching sampler path; this is not a general VE schedule for other models.
+It does not change your steps, sampler or CFG.
+
+The extension captures txt2img/img2img request dimensions through a standard
+empty always-on script. Direct callers can pass width/height or use
+`pi_samplerscheduler_lib.wrappers.ideogram4.resolution_context(width, height)`.
+Without dimensions it warns and uses Comfy's 1024² default. Prior metadata
+`Ideogram 4.6 logit-normal` and `ideogram4_scheduler` resolve as aliases.
+If Forge already provides this name, label or alias, its entry takes priority.
+
+Reference: [official Comfy scheduler](https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_ideogram4.py).

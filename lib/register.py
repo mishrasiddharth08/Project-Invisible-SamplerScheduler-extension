@@ -423,6 +423,8 @@ def register_schedulers(denylist: list[str] | None = None) -> list[str]:
     full_pool = getattr(sd_schedulers, "all_schedulers", sd_schedulers.schedulers)
     existing_names = {s.name for s in full_pool}
     existing_labels = {s.label for s in full_pool}
+    existing_keys = existing_names | existing_labels | {
+        alias for s in full_pool for alias in (getattr(s, 'aliases', None) or [])}
     added: list[str] = []
 
     # ``hide_schedulers`` filters ``all_schedulers`` into ``schedulers`` at host
@@ -440,7 +442,7 @@ def register_schedulers(denylist: list[str] | None = None) -> list[str]:
         if name in denylist or label in denylist:
             _REPORT["denied_by_config"].append(f"scheduler:{label}")
             continue
-        if name in existing_names or label in existing_labels:
+        if {name, label, *(aliases or [])} & existing_keys:
             _REPORT["already_in_neo"].append(f"scheduler:{label}")
             continue
 
@@ -469,6 +471,9 @@ def register_schedulers(denylist: list[str] | None = None) -> list[str]:
                 **{x.name: x for x in sd_schedulers.schedulers},
                 **{x.label: x for x in sd_schedulers.schedulers},
             }
+            for entry in sd_schedulers.schedulers:
+                for alias in getattr(entry, 'aliases', None) or []:
+                    sd_schedulers.schedulers_map.setdefault(alias, entry)
         except Exception as exc:
             _REPORT["refused"].append(f"scheduler '{label}': {exc}")
             warn(f"could not append scheduler '{label}': {exc}")
@@ -476,6 +481,7 @@ def register_schedulers(denylist: list[str] | None = None) -> list[str]:
 
         existing_names.add(name)
         existing_labels.add(label)
+        existing_keys.update((name, label, *(aliases or [])))
         added.append(name)
         _OBJECTS["schedulers"].append(sch)
         _OWNED["schedulers"].append(name)
@@ -552,6 +558,9 @@ def unregister_all(owned: dict[str, list[str]] | None = None) -> dict[str, list[
                 **{x.name: x for x in sd_schedulers.schedulers},
                 **{x.label: x for x in sd_schedulers.schedulers},
             }
+            for entry in sd_schedulers.schedulers:
+                for alias in getattr(entry, 'aliases', None) or []:
+                    sd_schedulers.schedulers_map.setdefault(alias, entry)
         except Exception as exc:
             warn(f"could not fully unregister schedulers: {exc}")
 

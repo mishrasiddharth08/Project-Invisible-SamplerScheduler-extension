@@ -20,6 +20,7 @@ import math
 
 import numpy
 import torch
+from .ideogram4 import ideogram4_scheduler
 
 # Anything the ``custom`` expression is allowed to touch. Deliberately tiny:
 # the expression is evaluated, so it gets no builtins and no module access.
@@ -266,6 +267,8 @@ def beta57_scheduler(n, sigma_min, sigma_max, inner_model, device):
 # (name, label, function, need_inner_model, default_rho, aliases)
 # --------------------------------------------------------------------------
 SCHEDULER_TABLE = [
+    ("ideogram4", "Ideogram4Scheduler", ideogram4_scheduler,
+     False, -1.0, ["ideogram4_scheduler", "Ideogram 4.6 logit-normal"]),
     ("cosine", "Cosine", cosine_scheduler, False, -1.0, None),
     ("cosexp", "CosineExponential blend", cosexpblend_scheduler, False, -1.0, None),
     ("phi", "Phi", phi_scheduler, False, -1.0, None),
