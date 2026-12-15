@@ -6,7 +6,6 @@ from torch.nn.functional import unfold
 from torch.distributions import StudentT, Laplace
 
 import numpy as np
-import pywt
 import functools
 
 from typing import Callable, Tuple
@@ -479,6 +478,11 @@ class WaveletNoiseGenerator(NoiseGenerator):
         # orig_h, orig_w = h, w
 
         # noise for spatial dimensions only
+        # Only wavelet noise requires this optional dependency.
+        try:
+            import pywt
+        except ModuleNotFoundError as exc:
+            raise RuntimeError("Wavelet noise requires PyWavelets in the Forge environment.") from exc
         coeffs = pywt.wavedecn(torch.randn(self.size, dtype=self.dtype, layout=self.layout, device=self.device, generator=self.generator).to('cpu'), wavelet=self.wavelet, mode='periodization')
         noise = pywt.waverecn(coeffs, wavelet=self.wavelet, mode='periodization')
         noise_tensor = torch.tensor(noise, dtype=self.dtype, device=self.device)

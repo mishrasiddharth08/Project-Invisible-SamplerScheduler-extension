@@ -109,3 +109,5 @@ See those files before redistributing or offering hosted services.
 - **[ComfyUI](https://github.com/comfyanonymous/ComfyUI)** - reference for upstream sampler/scheduler coverage
 - **[k-diffusion](https://github.com/crowsonkb/k-diffusion)** - the sampler maths this project builds on
 - The Forge / AUTOMATIC1111 community - for the extension ecosystem this plugs into
+
+**Forge Neo 2.34**  RES4LYF samplers now load without PyWavelets. Only wavelet noise needs it. For that option, run `venv\Scripts\python.exe -m pip install PyWavelets` from the Forge folder on Windows.
