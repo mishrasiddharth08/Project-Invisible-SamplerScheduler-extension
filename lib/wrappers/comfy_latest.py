@@ -1,4 +1,4 @@
-"""ComfyUI 1d48d9cf7bce ports (GPL-3.0); host access adapted for Forge.
+"""ComfyUI 1d48d9cf7bce ports and AB3 from 9d14e3326bcb (GPL-3.0).
 Algorithm coefficients retained. See docs/UPSTREAM.md for provenance.
 """
 from functools import partial
@@ -22,6 +22,37 @@ def linear_multistep_coeff(order, t, i, j):
             prod *= (tau - t[i - k]) / (t[i - j] - t[i - k])
         return prod
     return integrate.quad(fn, t[i], t[i + 1], epsrel=1e-4)[0]
+
+@torch.no_grad()
+def sample_ab3(model, x, sigmas, extra_args=None, callback=None, disable=None):
+    """Variable-step Adams-Bashforth with ComfyUI's explicit midpoint startup."""
+    args = {} if extra_args is None else extra_args
+    times = sigmas.tolist()
+    batch = x.new_ones(x.shape[0])
+    history, nodes = [], []
+    for i in trange(len(times) - 1, desc="AB3 sampling", unit="step", disable=disable):
+        start, end = times[i:i + 2]
+        if start == end:
+            continue
+        sigma = sigmas[i]
+        denoised = model(x, batch * sigma, **args)
+        derivative = to_d(x, sigma, denoised)
+        if callback is not None:
+            callback(dict(x=x, i=i, sigma=sigma, sigma_hat=sigma, denoised=denoised))
+        history = [derivative, *history[:2]]
+        nodes = [*nodes[-2:], start]
+        if len(nodes) == 1:
+            mid = (start + end) / 2
+            midpoint = x + (mid - start) * derivative
+            slope = (midpoint - model(midpoint, batch * mid, **args)) / mid
+            x = x + (end - start) * slope
+        else:
+            order = len(nodes)
+            grid = nodes + [end]
+            weights = [linear_multistep_coeff(order, grid, order - 1, j) for j in range(order)]
+            x = x + sum(weight * d for weight, d in zip(weights, history))
+    return x
+
 
 @torch.no_grad()
 def _sample_cfgpp_history(model, x, sigmas, extra_args=None, callback=None, disable=None, history_weight=0.5, zero_weight=None, zero_order=1, uncond_history_weight=0.0):

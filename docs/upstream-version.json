@@ -1,9 +1,9 @@
 {
-  "checked_at": "2026-09-11",
+  "checked_at": "2026-12-25",
   "repository": "https://github.com/Comfy-Org/ComfyUI",
-  "sha": "1d48d9cf7bcecb6022a87b3cb13e0fb435bf9b8a",
+  "sha": "9d14e3326bcb3e7ada2afbd12ec6d19cd92c9935",
   "files": {
-    "comfy-comfy-samplers.py": "f2c264ca9d394612f828e3ffe167c856a278a10e1711b269f0ba65dccb66393f",
-    "comfy-comfy-k_diffusion-sampling.py": "cfc4221ed0bc1f84a6f5689d3ec440cad3008c2541ab8f5e2599d1a73fac74ce"
+    "comfy/samplers.py": "a1d9912f85dd3ce3f9d4beee4c8aacd2acdee6a55c69d17b336ba025575aa2af",
+    "comfy/k_diffusion/sampling.py": "eb0eab1b7bf75934cd53bfd2a6a1c50033dfe08726febc18fc6788fc893ff02e"
   }
 }

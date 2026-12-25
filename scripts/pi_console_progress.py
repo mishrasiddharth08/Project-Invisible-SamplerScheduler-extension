@@ -1,6 +1,7 @@
 """Show Forge's reported sampling steps when an engine has no console bar."""
 
 import logging
+import sys
 
 from tqdm import tqdm
 
@@ -15,6 +16,21 @@ def _watch(shared):
     had_setter = "__setattr__" in vars(state_class)
     bar = None
     covered = False
+    pending = False
+    def total_bar():
+        return getattr(getattr(shared, "total_tqdm", None), "_tqdm", None)
+
+    baseline = getattr(total_bar(), "n", 0)
+
+    def visible_sampler(active, total):
+        if active is bar or active is total_bar() or getattr(active, "disable", True):
+            return False
+        stream = getattr(active, "fp", None)
+        stream = getattr(stream, "_wrapped", stream)
+        if not any(stream is dest for dest in (shared.progress_print_out, sys.stdout, sys.stderr)):
+            return False
+        return (getattr(active, "unit", "it") not in ("B", "bytes", "file", "files")
+                and getattr(active, "total", None) in (None, total, total - 1, total + 1))
 
     def close():
         nonlocal bar
@@ -23,27 +39,38 @@ def _watch(shared):
             active.close()
 
     def update(state, name, previous, value):
-        nonlocal bar, covered
+        nonlocal bar, covered, pending, baseline
         if name == "job":
             if previous != value:
                 close()
-                covered = False
+                covered = pending = False
+                baseline = getattr(total_bar(), "n", 0)
             return
-        if value <= 0 or value < previous:
+        if name == "sampling_steps":
+            if not pending or not value:
+                return
+            previous, value = 0, state.sampling_step
+        if not isinstance(value, (int, float)):
+            return
+        if value <= 0 or value < (previous or 0):
             close()
-            covered = False
+            covered = pending = False
+            baseline = getattr(total_bar(), "n", 0)
         if (value <= 0 or value == previous or not state.job
                 or covered or shared.cmd_opts.disable_console_progressbars):
             return
         total = state.sampling_steps
-        if total <= 0:
+        if not total or total <= 0:
+            pending = True
             return
+        pending = False
 
-        # Native samplers, Forge's total bar, and direct engines such as
-        # FLUX.3 may already own a visible tqdm bar for this job.
+        # A completed or stalled total from a previous stage is not coverage.
+        if bar is None and getattr(total_bar(), "n", 0) > baseline:
+            return
         with tqdm.get_lock():
             other_bar = any(
-                active is not bar and not getattr(active, "disable", True)
+                visible_sampler(active, total)
                 for active in tuple(getattr(tqdm, "_instances", ()))
             )
         if other_bar:
@@ -59,7 +86,7 @@ def _watch(shared):
             close()
 
     def set_attribute(state, name, value):
-        watch = name in ("sampling_step", "job") and state is shared.state
+        watch = name in ("sampling_step", "sampling_steps", "job") and state is shared.state
         previous = getattr(state, name, None) if watch else None
         original(state, name, value)
         if watch:

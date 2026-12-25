@@ -132,3 +132,12 @@ code removed, open an issue and it will be handled promptly.
    (commit 5e72fe3) and carry the upstream RES4LYF licence terms; see
    LICENSE.RES4LYF shipped with the upstream repository and the RES4LYF entry
    above for the applicable restriction.
+
+--------------------------------------------------------------------------------
+8. December 2026 sampling additions
+--------------------------------------------------------------------------------
+   AB3 adapted from Comfy-Org/ComfyUI, GPL-3.0, revision
+   9d14e3326bcb3e7ada2afbd12ec6d19cd92c9935, comfy/k_diffusion/sampling.py.
+   The Qwen 2.1 Dynamic curve implements Qwen/Qwen-Image-2.1 scheduler
+   parameters with local PyTorch operations. See docs/UPSTREAM.md.
+   The RES NC adapters now restore the input tensor precision on return.

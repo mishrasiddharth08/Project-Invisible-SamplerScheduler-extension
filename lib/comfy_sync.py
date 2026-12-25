@@ -109,6 +109,7 @@ _TOKENS = {
     "er": "ER",
     "lcm": "LCM",
     "lms": "LMS",
+    "ab3": "AB3",
     "ddpm": "DDPM",
     "ddim": "DDIM",
     "deis": "DEIS",

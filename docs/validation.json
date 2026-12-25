@@ -26,10 +26,18 @@
     "DPM fast",
     "DPM adaptive",
     "DPM++ 2M SDE Heun",
+    "AB3",
     "DPM++ 2S a",
     "DPM++ 2S a CFG++",
     "CFG++ UD10 AB",
     "UniPC BH2",
+    "DPM++ 2M Sharp",
+    "DPM++ 2M SDE GPU Sharp",
+    "SEEDS 2 Sharp",
+    "RES 2S NC",
+    "RES 2M NC",
+    "RES 2S NC Sharp",
+    "RES 2M NC Sharp",
     "RES 2M (RES4LYF)",
     "RES 3M (RES4LYF)",
     "RES 2S (RES4LYF)",
@@ -48,6 +56,8 @@
     "DEIS 3M ODE (RES4LYF)"
   ],
   "added_schedulers": [
+    "qwen21_dynamic",
+    "ideogram4",
     "cosine",
     "cosexp",
     "phi",
@@ -215,6 +225,12 @@
       "status": "pass"
     },
     {
+      "name": "AB3",
+      "device": "cpu",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
       "name": "DPM++ 2S a",
       "device": "cpu",
       "prediction": "epsilon",
@@ -234,6 +250,48 @@
     },
     {
       "name": "UniPC BH2",
+      "device": "cpu",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "DPM++ 2M Sharp",
+      "device": "cpu",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "DPM++ 2M SDE GPU Sharp",
+      "device": "cpu",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "SEEDS 2 Sharp",
+      "device": "cpu",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2S NC",
+      "device": "cpu",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2M NC",
+      "device": "cpu",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2S NC Sharp",
+      "device": "cpu",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2M NC Sharp",
       "device": "cpu",
       "prediction": "epsilon",
       "status": "pass"
@@ -491,6 +549,12 @@
       "status": "pass"
     },
     {
+      "name": "AB3",
+      "device": "cpu",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
       "name": "DPM++ 2S a",
       "device": "cpu",
       "prediction": "const",
@@ -510,6 +574,48 @@
     },
     {
       "name": "UniPC BH2",
+      "device": "cpu",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "DPM++ 2M Sharp",
+      "device": "cpu",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "DPM++ 2M SDE GPU Sharp",
+      "device": "cpu",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "SEEDS 2 Sharp",
+      "device": "cpu",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2S NC",
+      "device": "cpu",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2M NC",
+      "device": "cpu",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2S NC Sharp",
+      "device": "cpu",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2M NC Sharp",
       "device": "cpu",
       "prediction": "const",
       "status": "pass"
@@ -767,6 +873,12 @@
       "status": "pass"
     },
     {
+      "name": "AB3",
+      "device": "cuda",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
       "name": "DPM++ 2S a",
       "device": "cuda",
       "prediction": "epsilon",
@@ -786,6 +898,48 @@
     },
     {
       "name": "UniPC BH2",
+      "device": "cuda",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "DPM++ 2M Sharp",
+      "device": "cuda",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "DPM++ 2M SDE GPU Sharp",
+      "device": "cuda",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "SEEDS 2 Sharp",
+      "device": "cuda",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2S NC",
+      "device": "cuda",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2M NC",
+      "device": "cuda",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2S NC Sharp",
+      "device": "cuda",
+      "prediction": "epsilon",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2M NC Sharp",
       "device": "cuda",
       "prediction": "epsilon",
       "status": "pass"
@@ -1043,6 +1197,12 @@
       "status": "pass"
     },
     {
+      "name": "AB3",
+      "device": "cuda",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
       "name": "DPM++ 2S a",
       "device": "cuda",
       "prediction": "const",
@@ -1062,6 +1222,48 @@
     },
     {
       "name": "UniPC BH2",
+      "device": "cuda",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "DPM++ 2M Sharp",
+      "device": "cuda",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "DPM++ 2M SDE GPU Sharp",
+      "device": "cuda",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "SEEDS 2 Sharp",
+      "device": "cuda",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2S NC",
+      "device": "cuda",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2M NC",
+      "device": "cuda",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2S NC Sharp",
+      "device": "cuda",
+      "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "RES 2M NC Sharp",
       "device": "cuda",
       "prediction": "const",
       "status": "pass"
@@ -1160,6 +1362,186 @@
       "name": "DEIS 3M ODE (RES4LYF)",
       "device": "cuda",
       "prediction": "const",
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 1,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 1,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 2,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 2,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 5,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 5,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 20,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 20,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 100,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Qwen 2.1 Dynamic",
+      "n": 100,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 1,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 1,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 2,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 2,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 5,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 5,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 20,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 20,
+      "range": [
+        0.002,
+        0.95
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 100,
+      "range": [
+        0.02,
+        3.0
+      ],
+      "status": "pass"
+    },
+    {
+      "name": "Ideogram4Scheduler",
+      "n": 100,
+      "range": [
+        0.002,
+        0.95
+      ],
       "status": "pass"
     },
     {

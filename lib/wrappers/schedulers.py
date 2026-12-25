@@ -261,12 +261,43 @@ def beta57_scheduler(n, sigma_min, sigma_max, inner_model, device):
     return torch.FloatTensor(sigs).to(device)
 
 
+def qwen21_shift(tokens):
+    """Published base Qwen-Image-2.1 scheduler_config.json. Extrapolate above 8192."""
+    return 0.5 + 0.4 * (tokens - 256) / (8192 - 256)
+
+
+def qwen21_scheduler(n, sigma_min=None, sigma_max=None, device="cpu",
+                     inner_model=None, width=None, height=None):
+    """Exponential flow shift followed by the Qwen 2.1 terminal stretch."""
+    if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+        raise ValueError("Qwen 2.1 Dynamic requires a positive step count")
+    if (width is None) != (height is None):
+        raise ValueError("Supply both width and height to Qwen 2.1 Dynamic")
+    if width is not None:
+        if int(width) < 16 or int(height) < 16:
+            raise ValueError("Qwen 2.1 dimensions must be at least 16 pixels")
+        tokens = (int(width) // 16) * (int(height) // 16)
+    else:
+        tokens = getattr(inner_model, "_pi_qwen21_tokens", None)
+        if tokens is None:
+            import warnings
+            warnings.warn("Qwen 2.1 Dynamic: no latent size, using 1024x1024", RuntimeWarning, stacklevel=2)
+            tokens = 4096
+    mu = qwen21_shift(tokens)
+    t = torch.linspace(1., 1. / n, n, dtype=torch.float64, device="cpu")
+    levels = 1. / (1. + math.exp(-mu) * (1. / t - 1.))
+    if n > 1:
+        levels = 1. - (1. - levels) * (.98 / (1. - levels[-1]))
+    return torch.cat((levels, levels.new_zeros(1))).to(device=device, dtype=torch.float32)
+
+
 # --------------------------------------------------------------------------
 # Registration table consumed by lib/register.py
 #
 # (name, label, function, need_inner_model, default_rho, aliases)
 # --------------------------------------------------------------------------
 SCHEDULER_TABLE = [
+    ("qwen21_dynamic", "Qwen 2.1 Dynamic", qwen21_scheduler, True, -1.0, ["qwen_image_2_1_dynamic"]),
     ("ideogram4", "Ideogram4Scheduler", ideogram4_scheduler,
      False, -1.0, ["ideogram4_scheduler", "Ideogram 4.6 logit-normal"]),
     ("cosine", "Cosine", cosine_scheduler, False, -1.0, None),

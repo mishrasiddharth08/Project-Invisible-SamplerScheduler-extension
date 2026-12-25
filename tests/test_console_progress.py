@@ -50,3 +50,17 @@ class ConsoleProgressTests(TestCase):
         self.shared.cmd_opts.disable_console_progressbars = True
         self.state.sampling_step = 1
         self.assertEqual(self.console.getvalue(), "")
+
+    def test_delayed_total_and_stalled_previous_stage(self):
+        self.shared.total_tqdm = SimpleNamespace(_tqdm=SimpleNamespace(n=30))
+        self.state.job = "refine"
+        self.state.sampling_steps = 0
+        self.state.sampling_step = 1
+        self.state.sampling_steps = 6
+        self.state.sampling_step = 6
+        self.assertIn("6/6", self.console.getvalue())
+
+    def test_file_download_is_not_a_sampler(self):
+        with tqdm(total=4, unit="B", file=self.console):
+            self.state.sampling_step = 4
+        self.assertIn("Sampling:", self.console.getvalue())

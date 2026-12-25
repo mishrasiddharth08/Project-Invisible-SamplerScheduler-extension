@@ -1,6 +1,6 @@
 # PROJECT INVISIBLE — SamplerScheduler
 
-Version **1.2.0** · Forge Neo · reviewed 4 October 2026.
+Version **1.3.0** · Forge Neo · reviewed 25 December 2026.
 
 One extension consolidating ExtraSchedulers, Neo Extra Samplers and the Forge
 RES4LYF port. It adds choices to Forge's existing sampler and scheduler menus.
@@ -8,7 +8,7 @@ No generation tab, accordion, button or always-visible Script component.
 
 ## Included
 
-This Forge build registers **53 additional samplers and 8 additional schedulers**.
+This Forge build registers **54 additional samplers and 10 additional schedulers**.
 Built-in names win; counts can change when Forge gains new implementations.
 
 - Extra Samplers: Gradient Estimation and CFG++, SEEDS 2/3, SA Solver/PECE,
@@ -16,13 +16,26 @@ Built-in names win; counts can change when Forge gains new implementations.
 - ExtraSchedulers: Refined Exponential Solver, DPM++ 4M SDE,
   Euler Dy CFG++ and Euler SMEA Dy CFG++.
 - RES4LYF: 16 RES/DEIS variants, including ODE versions.
-- Reviewed ComfyUI ports: iPNDM/V, DEIS, DDPM, Heun++2, DPM2 a,
+- Reviewed ComfyUI ports: AB3, iPNDM/V, DEIS, DDPM, Heun++2, DPM2 a,
   DPM fast/adaptive, CFG++ UD10 AB and DPM++ 2S a CFG++.
 - Local Forge implementations: DPM++ 2S a, DPM++ 2M SDE Heun, UniPC BH2.
 - DPM++ 2M Sharp family (envy-ai port): DPM++ 2M Sharp, DPM++ 2M SDE GPU
   Sharp, SEEDS 2 Sharp, and the bundled RES 2S/2M NC (+Sharp) variants.
 - Schedulers: Cosine, CosineExponential blend, Phi, Laplace, Karras Dynamic,
-  Custom, Tan and Beta57.
+  Custom, Tan, Beta57, Ideogram4Scheduler and Qwen 2.1 Dynamic.
+
+## December additions
+
+- **AB3** uses a midpoint evaluation on the first step and up to three
+  previous slopes after that. A normal 30-step run makes 31 model calls.
+  The progress bar still counts 30 steps.
+- **Qwen 2.1 Dynamic** uses the actual latent size on each pass to set
+  the noise schedule. For standard Qwen-Image-2.1, start with Euler,
+  40 steps and CFG 1. The schedule calculates its own shift and ends at
+  zero. Leave the separate Refiner schedule override off when testing it.
+  Use the model-specific schedule for Turbo.
+
+Both choices are optional. Existing iPNDM and SGM Uniform presets stay unchanged.
 
 ## Install / update
 
@@ -50,8 +63,8 @@ original upstream targets Qwen Image 2.1; results on other models vary.
 
 ## ComfyUI coverage
 
-The pinned upstream audit covers 45 sampler names and all nine core schedulers.
-39 sampler names resolve locally; four GPU-noise variants are intentionally
+The pinned upstream audit covers 46 sampler names and all nine core schedulers.
+40 sampler names resolve locally. Four GPU-noise variants are intentionally
 represented by their generic equivalents, while DDIM and UniPC use Forge's own
 entries. GPU-noise variants are not bit-identical seed replacements. ComfyUI's
 DDIM wrapper also has different inpainting semantics from Forge's DDIM.
@@ -64,15 +77,17 @@ background thread. New algorithms require a reviewed update.
 
 ## Validation and limits
 
-264 numerical checks passed using this machine's Forge modules, PyTorch 2.13.0,
-Python 3.13 and RTX 5090: 46 samplers × CPU/CUDA × epsilon/flow inputs, plus
-80 scheduler cases (the DPM++ 2M Sharp additions re-use the same harness and
-add 7 further sampler entries). Additional assertions cover duplicate registration, unload
+316 numerical checks passed using Forge Neo 2.34, PyTorch 2.13.0,
+Python 3.13 and RTX 5090. The suite covers 54 samplers × CPU/CUDA ×
+epsilon/flow inputs and 100 scheduler cases. Additional assertions cover duplicate registration, unload
 and reload, upstream parsing, same-seed noise, inpainting mask restoration and
-invalid custom expressions. Six host-free tests pass as well.
+invalid custom expressions and AB3 midpoint startup. All 34 pytest checks passed,
+including 16 Qwen comparisons against Diffusers.
 
-The numerical denoiser is synthetic. A full checkpoint image generation and
-visual quality comparison were not performed. These checks do not establish
+The numerical denoiser is synthetic. Four additional Qwen INT8 checkpoint
+runs verified AB3 with Qwen 2.1 Dynamic and SGM Uniform, Euler with the
+dynamic schedule, and 30 iPNDM steps followed by six FLUX.2 Klein 9B steps.
+The checkpoint checks verified generation and metadata. They do not establish
 that every sampler/scheduler/model combination is useful. DPM fast/adaptive use
 their own step sequence; DPM adaptive also chooses its own step count.
 
