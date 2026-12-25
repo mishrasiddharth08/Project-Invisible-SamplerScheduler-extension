@@ -76,6 +76,7 @@ def test_prettify_matches_forge_style():
         "dpmpp_2m_sde": "DPM++ 2M SDE",
         "euler_ancestral": "Euler a",
         "ipndm": "iPNDM",
+        "ab3": "AB3",
         "dpmpp_2s_ancestral": "DPM++ 2S a",
         "euler_cfg_pp": "Euler CFG++",
     }

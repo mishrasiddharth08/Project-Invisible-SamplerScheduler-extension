@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 — 2026-12-25
+
+- Added the ComfyUI AB3 sampler with one extra midpoint call on startup.
+- Added Qwen 2.1 Dynamic to Schedule type, using the current latent dimensions.
+- Preserved the input precision for RES 2S NC, RES 2M NC and both Sharp variants.
+- Fixed scheduler alias denylists and console progress when a previous stage
+  leaves a stale total or a direct engine reports its step count late.
+- Refreshed the ComfyUI audit, numerical tests and Forge lifecycle checks.
+
 ## 1.2.0 — 2026-10-04
 
 - Integrated the DPM++ 2M Sharp family from envy-ai/ComfyUI-DPMpp-2M-Sharp:

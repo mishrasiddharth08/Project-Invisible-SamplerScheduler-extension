@@ -56,7 +56,7 @@ for name,label,fn,inner,_,_ in schedulers.SCHEDULER_TABLE:
  for n in [1,2,5,20,100]:
   for lo,hi in [(0.02,3.),(0.002,0.95)]:
    kw=dict(n=n,sigma_min=lo,sigma_max=hi,device='cpu')
-   if inner:kw['inner_model']=NS(sigmas=torch.linspace(lo,hi,1000))
+   if inner:kw['inner_model']=NS(sigmas=torch.linspace(lo,hi,1000),_pi_qwen21_tokens=12288)
    try:
     y=fn(**kw);assert len(y)==n+1 and y[-1]==0;assert torch.isfinite(y).all();assert (y[:-1]>0).all();assert (y[:-1]>=y[1:]).all(),y
     results.append(dict(name=label,n=n,range=[lo,hi],status='pass'))
@@ -65,7 +65,7 @@ for name,label,fn,inner,_,_ in schedulers.SCHEDULER_TABLE:
 # Upstream name coverage and scheduler equivalents.
 remote_path = os.environ.get("PI_COMFY_SOURCE")
 if remote_path:
-    remote = comfy_sync.parse_name_lists(pathlib.Path(remote_path).read_text())
+    remote = comfy_sync.parse_name_lists(pathlib.Path(remote_path).read_text(encoding="utf-8"))
     coverage = comfy_sync.classify(remote)
     assert not coverage["needs_port"] and not coverage["schedulers_needing_port"], coverage
     pathlib.Path(os.environ["PI_COVERAGE_OUTPUT"]).write_text(json.dumps({"remote":remote,"coverage":coverage},indent=2))
@@ -89,6 +89,20 @@ for fail in [False, True]:
     assert m.inner_model.inner_model.forge_objects.unet.model_options == {}
 # Same-seed reproducibility for the new stochastic port.
 from pi_samplerscheduler_lib.wrappers import comfy_latest
+# AB3 starts with one midpoint evaluation, then reuses up to three slopes.
+# The integral of this time-linear field is exact on a nonuniform grid.
+for times in ([1., 0.], [1., .8, .8, .5, .1, 0.], [1., .5, .25, 0.]):
+    calls, callbacks = [], []
+    def field(x, sigma, **kwargs):
+        calls.append(float(sigma[0]))
+        return x - sigma.view(-1,1,1,1).square()
+    levels = torch.tensor(times)
+    start = torch.ones(2,4,8,8)
+    out = comfy_latest.sample_ab3(field, start, levels, callback=callbacks.append, disable=True)
+    assert torch.allclose(out, start * .5, atol=2e-6)
+    assert [v['i'] for v in callbacks] == [i for i in range(len(times)-1) if times[i]!=times[i+1]]
+    assert len(calls) == len(callbacks) + 1 and abs(calls[1] - (1+times[1])/2) < 1e-6
+    assert levels.tolist() == torch.tensor(times).tolist()
 x=torch.randn(1,4,8,8); sigmas=torch.tensor([3.,2.,1.,.4,.02,0.])
 a=comfy_latest.sample_dpmpp_2s_ancestral_cfg_pp(Model('epsilon','cpu'),x.clone(),sigmas,extra_args={'seed':17},disable=True)
 b=comfy_latest.sample_dpmpp_2s_ancestral_cfg_pp(Model('epsilon','cpu'),x.clone(),sigmas,extra_args={'seed':17},disable=True)

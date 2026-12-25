@@ -27,7 +27,7 @@ from typing import Any
 # --------------------------------------------------------------------------
 NAME = "PROJECT INVISIBLE - SamplerScheduler"
 SHORT = "Invisible-SS"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 #: Extension root, i.e. ``extensions/project-invisible-samplerscheduler``.
 EXT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

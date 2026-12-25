@@ -12,6 +12,7 @@
       "dpm_2",
       "dpm_2_ancestral",
       "lms",
+      "ab3",
       "dpm_fast",
       "dpm_adaptive",
       "dpmpp_2s_ancestral",
@@ -56,6 +57,7 @@
       "dpm_2",
       "dpm_2_ancestral",
       "lms",
+      "ab3",
       "dpm_fast",
       "dpm_adaptive",
       "dpmpp_2s_ancestral",
@@ -169,6 +171,12 @@
         "name": "lms",
         "label": "LMS",
         "func": "sample_lms",
+        "reason": "already registered in this Forge tree (same k-diffusion function)"
+      },
+      {
+        "name": "ab3",
+        "label": "AB3",
+        "func": "sample_ab3",
         "reason": "already registered in this Forge tree (same k-diffusion function)"
       },
       {

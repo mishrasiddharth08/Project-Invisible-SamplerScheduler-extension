@@ -250,6 +250,7 @@ def _sample_res(model, x, sigmas, extra_args, callback, disable, multistep, shar
     if len(sigmas) <= 1:
         return x
 
+    input_dtype = x.dtype
     model_sampling = _model_sampling(model)
     variance_preserving = _is_rectified_flow(model)
     sigma_min, sigma_max = _model_sampling_bounds(model_sampling, x, sigmas)
@@ -338,7 +339,9 @@ def _sample_res(model, x, sigmas, extra_args, callback, disable, multistep, shar
                         eps[0] = _reanchor(x_0, stages[0], data[0], sigma, stage_sigmas[0]) - x_0
 
         x = _rebound(x_0, stages[rows], sigma, sigma_next)
-        x = _swap_noise(x_0, x, sigma, sigma_next, noise, variance_preserving)
+        # Noise is accumulated in double precision. Return to the working
+        # precision before callbacks and the next denoiser call.
+        x = _swap_noise(x_0, x, sigma, sigma_next, noise, variance_preserving).to(stages.dtype)
         if callback is not None:
             callback({"x": x, "i": step, "i_sched": step, "final": False, "sigma": sigma, "sigma_next": sigma_next, "denoised": data[0]})
         history = data[0].clone()
@@ -347,7 +350,7 @@ def _sample_res(model, x, sigmas, extra_args, callback, disable, multistep, shar
 
     if steps and callback is not None:
         callback({"x": x, "i": steps, "i_sched": steps, "final": True, "sigma": sigma, "sigma_next": sigma_next, "denoised": data[0]})
-    return x
+    return x.to(input_dtype)
 
 
 def sample_res_2s_nc(model, x, sigmas, extra_args=None, callback=None, disable=None):

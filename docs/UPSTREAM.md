@@ -1,4 +1,21 @@
-# Upstream audit — 2026-09-11
+# Upstream audit — 2026-12-25
+
+Reviewed the [ComfyUI registry](https://github.com/Comfy-Org/ComfyUI/blob/9d14e3326bcb3e7ada2afbd12ec6d19cd92c9935/comfy/samplers.py)
+and [AB3 implementation](https://github.com/Comfy-Org/ComfyUI/blob/9d14e3326bcb3e7ada2afbd12ec6d19cd92c9935/comfy/k_diffusion/sampling.py#L490-L518)
+against [Forge Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/8b582a826d7e8e8f44b668c76305222a9268abf8).
+AB3 reuses the existing integration helper. Forge counts the additional
+midpoint evaluation for conditioning while retaining one callback per
+nonzero interval. The report covers 46 names including the six exceptions
+listed in the README. All nine upstream core schedules resolve.
+
+Qwen 2.1 Dynamic is a separate model schedule based on the
+[published configuration](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/scheduler/scheduler_config.json)
+and [Diffusers pipeline](https://github.com/huggingface/diffusers/blob/main/src/diffusers/pipelines/qwenimage21/pipeline_qwenimage21.py).
+The Forge script records the token count on the per-pass schedule linker.
+Direct callers may supply width and height. With neither source available,
+the curve warns and uses 1024 × 1024. One step gives [1, 0].
+
+## Earlier ports — 2026-09-11
 
 ComfyUI revision: `1d48d9cf7bcecb6022a87b3cb13e0fb435bf9b8a`.
 

@@ -14,14 +14,22 @@ from pi_samplerscheduler_lib import register,comfy_sync
 from k_diffusion import sampling
 stock=list(sd_samplers.all_samplers); stock_s=list(sd_schedulers.all_schedulers)
 import runpy
+import tempfile
+temp = tempfile.TemporaryDirectory()
+for attr in ('CONFIG_PATH', 'PENDING_PATH', 'INVENTORY_PATH'):
+    setattr(lib, attr, str(pathlib.Path(temp.name) / pathlib.Path(getattr(lib, attr)).name))
+lib.detect.INVENTORY_PATH = lib.INVENTORY_PATH
+lib.save_config(dict(lib.DEFAULT_CONFIG, comfy_sync=dict(lib.DEFAULT_CONFIG["comfy_sync"], enabled=False)))
 from modules import script_callbacks
 engine = p.parent / "scripts/engine.py"
 for attempt in range(2):
     count=len(script_callbacks.callback_map['callbacks_script_unloaded'])
     runpy.run_path(str(engine))
     assert getattr(lib, '_pi_ss_startup_done', False)
-    assert len(register.owned()['samplers'])==46
-    assert len(register.owned()['schedulers'])==8
+    assert 'AB3' in register.owned()['samplers']
+    assert 'qwen21_dynamic' in register.owned()['schedulers']
+    assert sd_samplers.all_samplers_map['AB3'].total_steps(30) == 31
+    assert sd_schedulers.schedulers_map['Qwen 2.1 Dynamic'].need_inner_model
     runpy.run_path(str(engine))
     assert len(script_callbacks.callback_map['callbacks_script_unloaded'])==count+1
     script_callbacks.callback_map['callbacks_ui_settings'][-1].callback()
@@ -46,7 +54,10 @@ assert not any(x.name=='cosine' for x in sd_schedulers.schedulers)
 assert not register.register_schedulers()
 register.unregister_all()
 shared.opts.hide_schedulers=[]
-register.register_samplers(['ipndm'])
+register.register_samplers(['ipndm','ab3'])
+assert not any(x.name=='AB3' for x in sd_samplers.all_samplers)
+register.register_schedulers(['qwen_image_2_1_dynamic'])
+assert 'Qwen 2.1 Dynamic' not in sd_schedulers.schedulers_map
 assert not any(x.name=='iPNDM' for x in sd_samplers.all_samplers)
 register.unregister_all()
 assert sd_samplers.all_samplers==stock

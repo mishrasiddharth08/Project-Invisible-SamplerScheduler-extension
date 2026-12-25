@@ -246,6 +246,8 @@ def sampler_candidates() -> list[Candidate]:
     )
 
     # Reviewed ComfyUI additions are always available, including offline.
+    out.append(Candidate("AB3", "sample_ab3", _lazy("comfy_latest.sample_ab3"),
+                         ["ab3"], {}, None, "ComfyUI 9d14e3326bcb"))
     for label, fn, aliases, options, extra in (
         ("DPM++ 2S a", "sample_dpmpp_2s_ancestral", ["dpmpp_2s_ancestral", "k_dpmpp_2s_a"], {"second_order": True, "uses_ensd": True}, ["eta", "s_noise"]),
         ("DPM++ 2S a CFG++", "comfy_latest.sample_dpmpp_2s_ancestral_cfg_pp", ["dpmpp_2s_ancestral_cfg_pp"], {"second_order": True, "uses_ensd": True}, ["eta", "s_noise"]),
@@ -373,7 +375,14 @@ def register_samplers(denylist: list[str] | None = None) -> list[str]:
             _EXTRA_PARAMS.setdefault(func, (func in extra_params_map, extra_params_map.get(func)))
             extra_params_map[func] = list(cand.extra_params)
 
-        data = SamplerData(
+        data_type = SamplerData
+        if cand.func_name == "sample_ab3" and hasattr(SamplerData, "total_steps"):
+            class AB3SamplerData(SamplerData):
+                # One extra midpoint evaluation, not a second call at every step.
+                def total_steps(self, steps):
+                    return steps + 1 if steps > 0 else 0
+            data_type = AB3SamplerData
+        data = data_type(
             cand.label,
             lambda model, _f=func: KDiffusionSampler(_f, model),
             list(cand.aliases),
@@ -439,7 +448,7 @@ def register_schedulers(denylist: list[str] | None = None) -> list[str]:
         pass
 
     for name, label, func, need_inner, default_rho, aliases in tbl.SCHEDULER_TABLE:
-        if name in denylist or label in denylist:
+        if {name, label, *(aliases or [])} & denylist:
             _REPORT["denied_by_config"].append(f"scheduler:{label}")
             continue
         if {name, label, *(aliases or [])} & existing_keys:
