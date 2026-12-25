@@ -66,8 +66,13 @@ def _main():
     if comfy_sync.should_check(cfg):
         def sync():
             try:
-                comfy_sync.run(cfg)
-                pi.save_config(cfg)
+                result = comfy_sync.run(cfg)
+                if result["ran"]:
+                    # A slow network check must not roll back edits made in Settings.
+                    latest = pi.load_config()
+                    for key in ("last_check", "last_comfy_sha"):
+                        latest["comfy_sync"][key] = cfg["comfy_sync"][key]
+                    pi.save_config(latest)
             except Exception as exc:
                 pi.debug(f"ComfyUI check failed: {exc}")
         threading.Thread(target=sync, name="pi-ss-comfy-check", daemon=True).start()

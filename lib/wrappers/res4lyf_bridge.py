@@ -72,6 +72,12 @@ def build_wrapper(rk_type: str, ode: bool = False) -> Callable:
         # see an unexpected fp64 tensor (this is also the memory-safe choice:
         # the fp64 buffer dies with this frame instead of travelling onward).
         in_dtype, in_device = x.dtype, x.device
+        # Forge puts the current batch's seeds on processing, not extra_args.
+        seed = extra_args.get("seed")
+        if seed is None:
+            seeds = getattr(getattr(model, "p", None), "seeds", None)
+            if seeds:
+                seed = seeds[0]
         out = sample_rk_beta(
             adapter,
             x,
@@ -80,6 +86,7 @@ def build_wrapper(rk_type: str, ode: bool = False) -> Callable:
             extra_args,
             callback,
             disable,
+            noise_seed=-1 if seed is None else int(seed),
             **kwargs,
         )
         if out.dtype != in_dtype or out.device != in_device:

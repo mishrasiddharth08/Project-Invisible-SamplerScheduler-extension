@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1 — 2026-12-25
+
+- Fixed one-step Refined Exponential Solver and its last noise level.
+- Prevented repeated noise levels in clipped Laplace curves and rounded Beta57 schedules.
+- Fixed odd-size masked Euler sampling, adaptive step stalls and first-order solver history.
+- Preserved input precision at the Forge handoff and isolated per-run guidance options.
+- Corrected step estimates for multi-stage samplers, noise controls and selected seed paths.
+- Kept unrelated scheduler entries intact on unload. Protected unreadable settings.
+- Added CPU coverage for every registered pair and focused Forge regressions.
+
 ## 1.3.0 — 2026-12-25
 
 - Added the ComfyUI AB3 sampler with one extra midpoint call on startup.

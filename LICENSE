@@ -24,14 +24,11 @@ including for personal and non-commercial work. You may not run it as part of a
 paid image-generation service without permission from the RES4LYF copyright
 holder.
 
-If you need a build free of that restriction, delete lib/wrappers/res4lyf/ and
-lib/wrappers/res4lyf_bridge.py. The engine detects their absence, logs it, and
-registers the remaining 25 samplers normally -- verified, not assumed. You lose
-the 16 RES/DEIS trunks plus the DEIS sampler, which shares their coefficient
-tables; everything else, iPNDM included, is unaffected. See README.md,
-"Removing the RES4LYF trunks".
+The Sharp module also includes RES4LYF-derived code. Removing only the
+RES4LYF directory and bridge does not remove all of those components.
+See NOTICE for source references and outstanding provenance checks.
 
-Other bundled code carries its own, less restrictive terms. See NOTICE for the
+Other bundled code carries its own terms. See NOTICE for the
 full per-component breakdown.
 
 ================================================================================

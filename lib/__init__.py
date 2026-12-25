@@ -27,7 +27,7 @@ from typing import Any
 # --------------------------------------------------------------------------
 NAME = "PROJECT INVISIBLE - SamplerScheduler"
 SHORT = "Invisible-SS"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 #: Extension root, i.e. ``extensions/project-invisible-samplerscheduler``.
 EXT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -159,6 +159,8 @@ def load_config() -> dict[str, Any]:
         cfg = {}
         cfg.update(json.loads(json.dumps(DEFAULT_CONFIG)))
         cfg["first_run"] = now_iso()
+        if os.path.exists(CONFIG_PATH):
+            cfg["comfy_sync"]["enabled"] = False
 
     # Backfill missing keys so an old config survives an engine upgrade.
     for key, value in DEFAULT_CONFIG.items():
@@ -170,8 +172,11 @@ def load_config() -> dict[str, Any]:
         for bucket in ("samplers", "schedulers"):
             if not isinstance(cfg[section].get(bucket), list):
                 cfg[section][bucket] = []
+            else:
+                cfg[section][bucket] = [v for v in cfg[section][bucket] if isinstance(v, str) and v.strip()]
     if not isinstance(cfg.get("comfy_sync"), dict):
         cfg["comfy_sync"] = json.loads(json.dumps(DEFAULT_CONFIG["comfy_sync"]))
+        cfg["comfy_sync"]["enabled"] = False
     else:
         for key, value in DEFAULT_CONFIG["comfy_sync"].items():
             cfg["comfy_sync"].setdefault(key, value)
@@ -181,6 +186,9 @@ def load_config() -> dict[str, Any]:
 
 
 def save_config(cfg: dict[str, Any]) -> bool:
+    if os.path.exists(CONFIG_PATH) and not isinstance(read_json(CONFIG_PATH), dict):
+        warn("Preserving unreadable config.json. Fix the file to save settings.")
+        return False
     cfg["last_run"] = now_iso()
     return write_json(CONFIG_PATH, cfg)
 

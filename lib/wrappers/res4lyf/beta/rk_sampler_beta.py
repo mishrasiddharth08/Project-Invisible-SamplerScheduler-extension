@@ -249,7 +249,7 @@ def sample_rk_beta(
     work_device    = 'cpu' if EO("work_device_cpu") else model_device
 
     state_info     = {} if state_info     is None else state_info
-    state_info_out = {} if state_info_out is None else state_info_out
+    # Only export resume buffers when a caller explicitly requests them.
     
     VE_MODEL = isinstance(model.inner_model.inner_model.model_sampling, EPS)
     
@@ -304,7 +304,8 @@ def sample_rk_beta(
     cfg_cw                      = EO("cfg_cw"                     , cfg_cw)
     
     noise_seed                  = EO("noise_seed"                 , noise_seed)
-    noise_seed_substep          = EO("noise_seed_substep"         , noise_seed + MAX_STEPS)
+    base_seed = torch.initial_seed() + 1 if noise_seed < 0 else noise_seed
+    noise_seed_substep          = EO("noise_seed_substep"         , (base_seed + MAX_STEPS) % (1 << 64))
     
     pseudoimplicit_row_weights  = EO("pseudoimplicit_row_weights" , [1. for _ in range(100)])
     pseudoimplicit_step_weights = EO("pseudoimplicit_step_weights", [1. for _ in range(max(implicit_steps_diag, implicit_steps_full)+1)])
@@ -535,7 +536,7 @@ def sample_rk_beta(
             y0_cache = LG.y0.clone().cpu()
             RK.update_transformer_options({'y0_standard_guide': LG.y0})
         
-    sigmas_scheduled = sigmas.clone() # store for return in state_info_out
+    sigmas_scheduled = sigmas.clone() if state_info_out is not None else None
     
     if EO("sigma_restarts"):
         sigma_restarts = 1 + EO("sigma_restarts", 0)
@@ -2123,9 +2124,7 @@ def sample_rk_beta(
         callback_step = len(sigmas)-1 - step if sampler_mode == "unsample" else step
         preview_callback(x, eps, denoised, x_, eps_, data_, callback_step, sigma, sigma_next, callback, EO, preview_override=data_cached, FLOW_STOPPED=FLOW_STOPPED)
 
-    if INIT_SAMPLE_LOOP:
-        state_info_out = state_info
-    else:
+    if not INIT_SAMPLE_LOOP and state_info_out is not None:
         if guides is not None and guides.get('guide_mode', "") == 'inversion':
             guide_inversion_y0     = state_info.get('guide_inversion_y0')
             guide_inversion_y0_inv = state_info.get('guide_inversion_y0_inv')

@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import math
 import time
 import urllib.error
 import urllib.request
@@ -248,7 +249,14 @@ def classify(remote: dict[str, list[str]]) -> dict[str, list[dict[str, Any]]]:
 # --------------------------------------------------------------------------
 def should_check(cfg: dict[str, Any]) -> bool:
     sync = cfg.get("comfy_sync") or {}
-    if not sync.get("enabled", True):
+    if not isinstance(sync, dict) or sync.get("enabled") is not True:
+        return False
+    try:
+        hours = float(sync.get("interval_hours", 168))
+        timeout = int(sync.get("network_timeout_seconds", 10))
+    except (ValueError, TypeError, OverflowError):
+        return False
+    if not math.isfinite(hours) or hours < 0 or timeout <= 0:
         return False
     last = sync.get("last_check")
     if not last:
@@ -257,7 +265,7 @@ def should_check(cfg: dict[str, Any]) -> bool:
         last_ts = time.mktime(time.strptime(last, "%Y-%m-%dT%H:%M:%S"))
     except Exception:
         return True
-    return (time.time() - last_ts) >= float(sync.get("interval_hours", 168)) * 3600.0
+    return (time.time() - last_ts) >= hours * 3600.0
 
 
 def run(cfg: dict[str, Any], *, force: bool = False) -> dict[str, Any]:
@@ -269,7 +277,13 @@ def run(cfg: dict[str, Any], *, force: bool = False) -> dict[str, Any]:
         result["reason"] = "not due yet"
         return result
 
-    timeout = int(sync.get("network_timeout_seconds", 10))
+    try:
+        timeout = int(sync.get("network_timeout_seconds", 10))
+        if timeout <= 0:
+            raise ValueError
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        result["reason"] = "invalid network timeout"
+        return result
     source = _get(RAW_SAMPLERS_PY, timeout)
     if not source:
         result["reason"] = "ComfyUI master unreachable (offline or rate-limited); skipped"

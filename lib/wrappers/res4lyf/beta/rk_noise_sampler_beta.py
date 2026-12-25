@@ -135,7 +135,7 @@ class RK_NoiseSampler:
         if noise_seed < 0 and last_rng is None:
             seed = torch.initial_seed()+1 
             RESplain("SDE noise seed: ", seed, " (set via torch.initial_seed()+1)", debug=True)
-        if noise_seed < 0 and last_rng is not None:
+        elif noise_seed < 0 and last_rng is not None:
             seed = torch.initial_seed() 
             RESplain("SDE noise seed: ", seed, " (set via torch.initial_seed())", debug=True)
         else:
@@ -818,9 +818,10 @@ class RK_NoiseSampler:
         sigmas = sigmas[consecutive_duplicate_mask]
                 
         if sigmas[-1] == 0:
-            if sigmas[-2] < SIGMA_MIN:
+            if sigmas[-2] <= SIGMA_MIN + 1e-4:
+                # The final denoise checks exact equality with the model minimum.
                 sigmas[-2] = SIGMA_MIN
-            elif (sigmas[-2] - SIGMA_MIN).abs() > 1e-4:
+            else:
                 sigmas = torch.cat((sigmas[:-1], SIGMA_MIN.unsqueeze(0), sigmas[-1:]))
                 
         elif UNSAMPLE_FROM_ZERO and not torch.isclose(sigmas[0], SIGMA_MIN):

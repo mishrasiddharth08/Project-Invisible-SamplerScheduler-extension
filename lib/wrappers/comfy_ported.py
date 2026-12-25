@@ -242,6 +242,8 @@ class DPMSolver(nn.Module):
         noise_sampler = _noise_sampler(x, self.extra_args.get("seed", None)) if noise_sampler is None else noise_sampler
         if order not in {2, 3}:
             raise ValueError('order should be 2 or 3')
+        if not math.isfinite(h_init) or h_init == 0:
+            raise ValueError("h_init must be finite and nonzero")
         forward = t_end > t_start
         if not forward and eta:
             raise ValueError('eta must be 0 for reverse sampling')
@@ -254,9 +256,12 @@ class DPMSolver(nn.Module):
         pid = PIDStepSizeController(h_init, pcoeff, icoeff, dcoeff, 1.5 if eta else order, accept_safety)
         info = {'steps': 0, 'nfe': 0, 'n_accept': 0, 'n_reject': 0}
 
+        rejections = 0
         while s < t_end - 1e-5 if forward else s > t_end + 1e-5:
             eps_cache = {}
             t = torch.minimum(t_end, s + pid.h) if forward else torch.maximum(t_end, s + pid.h)
+            if not torch.isfinite(t) or t == s:
+                raise RuntimeError("DPM adaptive step failed to advance")
             if eta:
                 sd, su = get_ancestral_step(self.sigma(s), self.sigma(t), eta)
                 t_ = torch.minimum(t_end, self.t(sd))
@@ -275,7 +280,12 @@ class DPMSolver(nn.Module):
                 x_high, eps_cache = self.dpm_solver_3_step(x, s, t_, eps_cache=eps_cache)
             delta = torch.maximum(atol, rtol * torch.maximum(x_low.abs(), x_prev.abs()))
             error = torch.linalg.norm((x_low - x_high) / delta) / x.numel() ** 0.5
+            if not torch.isfinite(error):
+                raise RuntimeError("DPM adaptive error estimate is not finite")
             accept = pid.propose_step(error)
+            rejections = 0 if accept else rejections + 1
+            if rejections >= 64:
+                raise RuntimeError("DPM adaptive could not find an acceptable step")
             if accept:
                 x_prev = x_low
                 x = x_high + su * s_noise * noise_sampler(self.sigma(s), self.sigma(t))
@@ -327,9 +337,9 @@ def sample_heunpp2(model, x, sigmas, extra_args=None, callback=None, disable=Non
     s_end = sigmas[-1]
     for i in trange(len(sigmas) - 1, disable=disable):
         gamma = min(s_churn / (len(sigmas) - 1), 2 ** 0.5 - 1) if s_tmin <= sigmas[i] <= s_tmax else 0.
-        eps = torch.randn_like(x) * s_noise
         sigma_hat = sigmas[i] * (gamma + 1)
         if gamma > 0:
+            eps = torch.randn_like(x) * s_noise
             x = x + eps * (sigma_hat ** 2 - sigmas[i] ** 2) ** 0.5
         denoised = model(x, sigma_hat * s_in, **extra_args)
         d = to_d(x, sigma_hat, denoised)
@@ -382,6 +392,8 @@ def sample_ipndm(model, x, sigmas, extra_args=None, callback=None, disable=None,
 
     x_next = x
 
+    if max_order not in (1, 2, 3, 4):
+        raise ValueError("max_order must be between 1 and 4")
     buffer_model = []
     for i in trange(len(sigmas) - 1, disable=disable):
         t_cur = sigmas[i]
@@ -391,7 +403,7 @@ def sample_ipndm(model, x, sigmas, extra_args=None, callback=None, disable=None,
 
         denoised = model(x_cur, t_cur * s_in, **extra_args)
         if callback is not None:
-            callback({'x': x, 'i': i, 'sigma': sigmas[i], 'sigma_hat': sigmas[i], 'denoised': denoised})
+            callback({'x': x_cur, 'i': i, 'sigma': sigmas[i], 'sigma_hat': sigmas[i], 'denoised': denoised})
 
         d_cur = (x_cur - denoised) / t_cur
 
@@ -407,6 +419,8 @@ def sample_ipndm(model, x, sigmas, extra_args=None, callback=None, disable=None,
         elif order == 4:    # Use three history points.
             x_next = x_cur + (t_next - t_cur) * (55 * d_cur - 59 * buffer_model[-1] + 37 * buffer_model[-2] - 9 * buffer_model[-3]) / 24
 
+        if max_order == 1:
+            continue
         if len(buffer_model) == max_order - 1:
             for k in range(max_order - 2):
                 buffer_model[k] = buffer_model[k+1]
@@ -424,6 +438,8 @@ def sample_ipndm_v(model, x, sigmas, extra_args=None, callback=None, disable=Non
     x_next = x
     t_steps = sigmas
 
+    if max_order not in (1, 2, 3, 4):
+        raise ValueError("max_order must be between 1 and 4")
     buffer_model = []
     for i in trange(len(sigmas) - 1, disable=disable):
         t_cur = sigmas[i]
@@ -433,7 +449,7 @@ def sample_ipndm_v(model, x, sigmas, extra_args=None, callback=None, disable=Non
 
         denoised = model(x_cur, t_cur * s_in, **extra_args)
         if callback is not None:
-            callback({'x': x, 'i': i, 'sigma': sigmas[i], 'sigma_hat': sigmas[i], 'denoised': denoised})
+            callback({'x': x_cur, 'i': i, 'sigma': sigmas[i], 'sigma_hat': sigmas[i], 'denoised': denoised})
 
         d_cur = (x_cur - denoised) / t_cur
 
@@ -471,6 +487,8 @@ def sample_ipndm_v(model, x, sigmas, extra_args=None, callback=None, disable=Non
             coeff4 = -temp2 * (h_n_1 * (h_n_1 + h_n_2) / (h_n_2 * (h_n_2 + h_n_3))) * h_n_1 / h_n_2
             x_next = x_cur + (t_next - t_cur) * (coeff1 * d_cur + coeff2 * buffer_model[-1] + coeff3 * buffer_model[-2] + coeff4 * buffer_model[-3])
 
+        if max_order == 1:
+            continue
         if len(buffer_model) == max_order - 1:
             for k in range(max_order - 2):
                 buffer_model[k] = buffer_model[k+1]
@@ -489,8 +507,10 @@ def sample_deis(model, x, sigmas, extra_args=None, callback=None, disable=None, 
     x_next = x
     t_steps = sigmas
 
-    coeff_list = get_deis_coeff_list(t_steps, max_order, deis_mode=deis_mode)
+    coeff_list = get_deis_coeff_list(t_steps, max_order, deis_mode=deis_mode) if max_order > 1 else []
 
+    if max_order not in (1, 2, 3, 4):
+        raise ValueError("max_order must be between 1 and 4")
     buffer_model = []
     for i in trange(len(sigmas) - 1, disable=disable):
         t_cur = sigmas[i]
@@ -500,7 +520,7 @@ def sample_deis(model, x, sigmas, extra_args=None, callback=None, disable=None, 
 
         denoised = model(x_cur, t_cur * s_in, **extra_args)
         if callback is not None:
-            callback({'x': x, 'i': i, 'sigma': sigmas[i], 'sigma_hat': sigmas[i], 'denoised': denoised})
+            callback({'x': x_cur, 'i': i, 'sigma': sigmas[i], 'sigma_hat': sigmas[i], 'denoised': denoised})
 
         d_cur = (x_cur - denoised) / t_cur
 
@@ -520,6 +540,8 @@ def sample_deis(model, x, sigmas, extra_args=None, callback=None, disable=None, 
             coeff_cur, coeff_prev1, coeff_prev2, coeff_prev3 = coeff_list[i]
             x_next = x_cur + coeff_cur * d_cur + coeff_prev1 * buffer_model[-1] + coeff_prev2 * buffer_model[-2] + coeff_prev3 * buffer_model[-3]
 
+        if max_order == 1:
+            continue
         if len(buffer_model) == max_order - 1:
             for k in range(max_order - 2):
                 buffer_model[k] = buffer_model[k+1]

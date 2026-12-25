@@ -46,6 +46,20 @@ class ConsoleProgressTests(TestCase):
         self.state.sampling_step = 1
         self.assertIn("Sampling:", self.console.getvalue())
 
+    def test_native_bar_closes_early(self):
+        with tqdm(total=4, desc="Native", file=self.console):
+            self.state.sampling_step = 1
+        self.state.sampling_step = 2
+        self.state.sampling_step = 4
+        self.assertIn("4/4", self.console.getvalue())
+
+    def test_aggregate_stalls_mid_pass(self):
+        self.shared.total_tqdm = SimpleNamespace(_tqdm=SimpleNamespace(n=1))
+        self.state.sampling_step = 1
+        self.state.sampling_step = 2
+        self.state.sampling_step = 4
+        self.assertIn("4/4", self.console.getvalue())
+
     def test_console_disable_is_respected(self):
         self.shared.cmd_opts.disable_console_progressbars = True
         self.state.sampling_step = 1

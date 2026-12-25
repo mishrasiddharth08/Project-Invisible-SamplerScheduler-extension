@@ -57,7 +57,7 @@ def sample_ab3(model, x, sigmas, extra_args=None, callback=None, disable=None):
 @torch.no_grad()
 def _sample_cfgpp_history(model, x, sigmas, extra_args=None, callback=None, disable=None, history_weight=0.5, zero_weight=None, zero_order=1, uncond_history_weight=0.0):
     """CFG++ Euler with variable-step AB2 history and optional sigma-zero extrapolation."""
-    extra_args = {} if extra_args is None else extra_args
+    extra_args = dict(extra_args or {})
     model_sampling = _model_sampling(model)
     lambda_fn = partial(sigma_to_half_log_snr, model_sampling=model_sampling)
     s_in = x.new_ones([x.shape[0]])
@@ -125,7 +125,7 @@ def sample_cfgpp_ud10_ab(model, x, sigmas, extra_args=None, callback=None, disab
 @torch.no_grad()
 def sample_dpmpp_2s_ancestral_cfg_pp(model, x, sigmas, extra_args=None, callback=None, disable=None, eta=1., s_noise=1., noise_sampler=None):
     """Ancestral sampling with DPM-Solver++(2S) second-order steps."""
-    extra_args = {} if extra_args is None else extra_args
+    extra_args = dict(extra_args or {})
     seed = extra_args.get("seed", None)
     noise_sampler = default_noise_sampler(x, seed=seed) if noise_sampler is None else noise_sampler
     s_noise = s_noise * getattr(_model_sampling(model), "noise_scale", 1.0)

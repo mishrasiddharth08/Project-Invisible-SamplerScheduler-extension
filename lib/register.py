@@ -22,6 +22,8 @@ Design rules that make this safe to run next to a moving host:
 from __future__ import annotations
 
 import traceback
+from functools import wraps
+from inspect import signature
 from typing import Any, Callable, NamedTuple
 
 from . import debug, warn
@@ -309,6 +311,57 @@ def sampler_candidates() -> list[Candidate]:
 # --------------------------------------------------------------------------
 # Sampler registration
 # --------------------------------------------------------------------------
+# Forge uses model evaluations to decide when to switch to a refiner.
+# Count deterministic methods only. Adaptive and model-specific solvers vary.
+_TWO_STAGE = {
+    "SEEDS 2", "SEEDS 2 Sharp", "SA Solver PECE", "DPM++ SDE CFG++",
+    "EXP Heun 2 x0", "EXP Heun 2 x0 SDE", "Refined Exponential Solver",
+    "DPM2 a", "DPM++ 2S a", "DPM++ 2S a CFG++",
+}
+
+
+def _sampler_data_type(base):
+    if not hasattr(base, "total_steps"):
+        return base
+
+    class SamplerDataWithCalls(base):
+        def total_steps(self, steps):
+            if steps <= 0:
+                return 0
+            if self.name in _TWO_STAGE:
+                return 2 * steps - 1
+            if self.name == "AB3":
+                return steps + 1
+            if self.name == "SEEDS 3":
+                return 3 * steps - 2
+            if self.name == "Heun++2":
+                return max(1, 3 * steps - 3)
+            if self.name == "Euler Dy CFG++":
+                return steps + min(2, max(0, steps - 3))
+            if self.name == "Euler SMEA Dy CFG++":
+                return steps + min(2, steps - 1)
+            return super().total_steps(steps)
+
+    return SamplerDataWithCalls
+
+
+def _construct_sampler(cls, func, model):
+    sampler = cls(func, model)
+    sample = sampler.func
+
+    @wraps(sample)
+    def sample_typed(model, x, *args, **kwargs):
+        # Solver arithmetic can promote half-precision inputs to float32.
+        # Keep that precision until the hand-off to the next Forge stage.
+        result = sample(model, x, *args, **kwargs)
+        if hasattr(result, "dtype") and result.dtype != x.dtype:
+            return result.to(dtype=x.dtype)
+        return result
+
+    sampler.func = sample_typed
+    return sampler
+
+
 def register_samplers(denylist: list[str] | None = None) -> list[str]:
     """Register every eligible sampler. Returns the labels actually added."""
     denylist = set(denylist or [])
@@ -328,7 +381,8 @@ def register_samplers(denylist: list[str] | None = None) -> list[str]:
             _REPORT["refused"].append(entry)
 
     existing_labels = set(current_sampler_names())
-    existing_aliases = current_sampler_aliases()
+    existing_keys = {key.lower() for key in existing_labels | current_sampler_aliases()}
+    data_type = _sampler_data_type(SamplerData)
     added: list[str] = []
 
     for cand in sampler_candidates():
@@ -337,12 +391,8 @@ def register_samplers(denylist: list[str] | None = None) -> list[str]:
             continue
 
         # Stock (or another extension) already owns this name -> stand down.
-        if cand.label in existing_labels:
-            _REPORT["already_in_neo"].append(cand.label)
-            continue
-        clash = [a for a in cand.aliases if a in existing_aliases]
-        if clash:
-            warn(f"name collision: '{cand.label}' alias {clash} already registered; keeping the existing one")
+        keys = {key.lower() for key in (cand.label, *cand.aliases)}
+        if keys & existing_keys:
             _REPORT["already_in_neo"].append(cand.label)
             continue
 
@@ -371,33 +421,37 @@ def register_samplers(denylist: list[str] | None = None) -> list[str]:
 
         # Forge accepts a callable in place of a k_diffusion attribute name, so
         # nothing is written into k_diffusion.sampling.
-        if cand.extra_params and isinstance(extra_params_map, dict):
-            _EXTRA_PARAMS.setdefault(func, (func in extra_params_map, extra_params_map.get(func)))
-            extra_params_map[func] = list(cand.extra_params)
-
-        data_type = SamplerData
-        if cand.func_name == "sample_ab3" and hasattr(SamplerData, "total_steps"):
-            class AB3SamplerData(SamplerData):
-                # One extra midpoint evaluation, not a second call at every step.
-                def total_steps(self, steps):
-                    return steps + 1 if steps > 0 else 0
-            data_type = AB3SamplerData
+        params = list(cand.extra_params or [])
+        if callable(func) and "s_noise" in signature(func).parameters and "s_noise" not in params:
+            params.append("s_noise")
         data = data_type(
             cand.label,
-            lambda model, _f=func: KDiffusionSampler(_f, model),
+            lambda model, _f=func: _construct_sampler(KDiffusionSampler, _f, model),
             list(cand.aliases),
             dict(cand.options),
         )
         try:
             sd_samplers.add_sampler(data)
+            if not any(item is data for item in sd_samplers.all_samplers):
+                raise RuntimeError("host did not add the sampler")
         except Exception as exc:
+            # Forge appends before rebuilding its lookup maps.
+            sd_samplers.all_samplers[:] = [s for s in sd_samplers.all_samplers if s is not data]
+            if getattr(sd_samplers, "all_samplers_map", {}).get(cand.label) is data:
+                sd_samplers.all_samplers_map.pop(cand.label)
+            for key in keys:
+                if getattr(sd_samplers, "samplers_map", {}).get(key) == cand.label:
+                    sd_samplers.samplers_map.pop(key)
             _REPORT["refused"].append(f"{cand.label}: add_sampler failed: {exc}")
             warn(f"add_sampler('{cand.label}') failed: {exc}")
             debug(traceback.format_exc())
             continue
 
         existing_labels.add(cand.label)
-        existing_aliases.update(cand.aliases)
+        existing_keys.update(keys)
+        if params and isinstance(extra_params_map, dict):
+            _EXTRA_PARAMS.setdefault(func, (func in extra_params_map, extra_params_map.get(func), params))
+            extra_params_map[func] = params
         added.append(cand.label)
         _OBJECTS["samplers"].append(data)
         _OWNED["samplers"].append(cand.label)
@@ -434,6 +488,7 @@ def register_schedulers(denylist: list[str] | None = None) -> list[str]:
     existing_labels = {s.label for s in full_pool}
     existing_keys = existing_names | existing_labels | {
         alias for s in full_pool for alias in (getattr(s, 'aliases', None) or [])}
+    existing_keys.update(sd_schedulers.schedulers_map)
     added: list[str] = []
 
     # ``hide_schedulers`` filters ``all_schedulers`` into ``schedulers`` at host
@@ -476,14 +531,15 @@ def register_schedulers(denylist: list[str] | None = None) -> list[str]:
                 pool_all.append(sch)
             if label not in hidden:
                 sd_schedulers.schedulers.append(sch)
-            sd_schedulers.schedulers_map = {
-                **{x.name: x for x in sd_schedulers.schedulers},
-                **{x.label: x for x in sd_schedulers.schedulers},
-            }
-            for entry in sd_schedulers.schedulers:
-                for alias in getattr(entry, 'aliases', None) or []:
-                    sd_schedulers.schedulers_map.setdefault(alias, entry)
+                for key in (name, label, *(aliases or [])):
+                    sd_schedulers.schedulers_map[key] = sch
         except Exception as exc:
+            for pool in (pool_all, sd_schedulers.schedulers):
+                if isinstance(pool, list):
+                    pool[:] = [item for item in pool if item is not sch]
+            for key in (name, label, *(aliases or [])):
+                if sd_schedulers.schedulers_map.get(key) is sch:
+                    sd_schedulers.schedulers_map.pop(key)
             _REPORT["refused"].append(f"scheduler '{label}': {exc}")
             warn(f"could not append scheduler '{label}': {exc}")
             continue
@@ -563,20 +619,18 @@ def unregister_all(owned: dict[str, list[str]] | None = None) -> dict[str, list[
                     pool[:] = [s for s in pool if not any(s is o for o in _OBJECTS["schedulers"])]
                     if attr == "schedulers":
                         removed["schedulers"] = gone
-            sd_schedulers.schedulers_map = {
-                **{x.name: x for x in sd_schedulers.schedulers},
-                **{x.label: x for x in sd_schedulers.schedulers},
-            }
-            for entry in sd_schedulers.schedulers:
-                for alias in getattr(entry, 'aliases', None) or []:
-                    sd_schedulers.schedulers_map.setdefault(alias, entry)
+            for key, value in list(sd_schedulers.schedulers_map.items()):
+                if any(value is obj for obj in _OBJECTS["schedulers"]):
+                    del sd_schedulers.schedulers_map[key]
         except Exception as exc:
             warn(f"could not fully unregister schedulers: {exc}")
 
     _OWNED["samplers"] = [n for n in _OWNED["samplers"] if n not in sampler_names]
     _OWNED["schedulers"] = [n for n in _OWNED["schedulers"] if n not in scheduler_names]
-    for key, (present, old) in _EXTRA_PARAMS.items():
+    for key, (present, old, installed) in _EXTRA_PARAMS.items():
         params = h.get("sampler_extra_params", {})
+        if params.get(key) is not installed:
+            continue
         if present:
             params[key] = old
         else:

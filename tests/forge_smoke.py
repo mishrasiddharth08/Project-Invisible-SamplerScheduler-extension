@@ -31,7 +31,9 @@ class Model:
    den=hook(dict(denoised=den,uncond_denoised=unc,cond_denoised=den,uncond=True,cond=True,input=x,sigma=sigma))
   return den
 results=[]
-for device in ['cpu','cuda']:
+devices = ['cpu', 'cuda'] if torch.cuda.is_available() and '--cpu' not in sys.argv else ['cpu']
+print("DEVICES", devices)
+for device in devices:
  for pred in ['epsilon','const']:
   for c in register.sampler_candidates():
    if c.label not in added: continue

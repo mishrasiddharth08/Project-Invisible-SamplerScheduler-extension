@@ -38,6 +38,11 @@ if scripts is not None:
 
         def process_before_every_sampling(self, p, *args, **kwargs):
             name = getattr(p, 'hr_scheduler' if getattr(p, 'is_hr_pass', False) else 'scheduler', None)
+            if hasattr(p, '_pi_ss_ideogram_resolution_token'):
+                hires = getattr(p, 'is_hr_pass', False)
+                width = (getattr(p, 'hr_upscale_to_x', None) if hires else None) or p.width
+                height = (getattr(p, 'hr_upscale_to_y', None) if hires else None) or p.height
+                _curve().set_resolution(width, height)
             if name not in ('Qwen 2.1 Dynamic', 'qwen21_dynamic', 'qwen_image_2_1_dynamic'):
                 return
             from modules import sd_schedulers
