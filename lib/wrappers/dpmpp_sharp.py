@@ -38,6 +38,7 @@ from .extra_samplers import (
 # --------------------------------------------------------------------------
 def sample_dpmpp_2m_sharp(model, x, sigmas, extra_args=None, callback=None, disable=None, sharpness=0.15):
     """DPM-Solver++(2M) with progressively sharpened denoised history."""
+    sigmas = torch.unique_consecutive(sigmas)
     extra_args = {} if extra_args is None else extra_args
     s_in = x.new_ones([x.shape[0]])
     sigma_fn = lambda t: t.neg().exp()
@@ -65,6 +66,7 @@ def sample_dpmpp_2m_sharp(model, x, sigmas, extra_args=None, callback=None, disa
 
 def sample_dpmpp_2m_sde_gpu_sharp(model, x, sigmas, extra_args=None, callback=None, disable=None, eta=1.0, s_noise=1.0, noise_sampler=None, solver_type="midpoint", sharpness=0.15):
     """DPM-Solver++(2M) SDE with GPU noise and sharpened denoised history."""
+    sigmas = torch.unique_consecutive(sigmas)
     if len(sigmas) <= 1:
         return x
 
@@ -277,7 +279,10 @@ def _sample_res(model, x, sigmas, extra_args, callback, disable, multistep, shar
     options = extra_args["model_options"] = extra_args.get("model_options", {}).copy()
     transformer_options = options["transformer_options"] = options.get("transformer_options", {}).copy()
     transformer_options["sample_sigmas"] = sample_sigmas
-    noise = torch.Generator(device=x.device).manual_seed(torch.initial_seed() + 1)
+    seed = extra_args.get("seed")
+    if seed is None:
+        seed = torch.initial_seed()
+    noise = torch.Generator(device=x.device).manual_seed((int(seed) + 1) % (1 << 64))
     substep_noise = torch.Generator(device=x.device).manual_seed(9999)
     x = x.to(torch.float32)
     s_in = x.new_ones([x.shape[0]])

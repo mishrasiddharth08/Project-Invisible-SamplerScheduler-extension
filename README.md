@@ -1,6 +1,6 @@
 # PROJECT INVISIBLE — SamplerScheduler
 
-Version **1.3.0** · Forge Neo · reviewed 25 December 2026.
+Version **1.3.1** · Forge Neo · reviewed 25 December 2026.
 
 One extension consolidating ExtraSchedulers, Neo Extra Samplers and the Forge
 RES4LYF port. It adds choices to Forge's existing sampler and scheduler menus.
@@ -49,8 +49,9 @@ or in response to saving an image. Consolidation is an explicit deployment actio
 
 Custom sigma expressions live in Settings → PROJECT INVISIBLE — SamplerScheduler.
 Default: `m + (M-m)*(1-x)**3`. Expressions allow arithmetic and named math functions;
-attribute access and arbitrary Python constructs are rejected. Invalid or ascending
-curves fall back to a linear ramp. Literal lists are also supported.
+attribute access and arbitrary Python constructs are rejected. Enter a strictly
+decreasing list or a curve that stays positive until the final zero. The limit
+is 2,000 characters. Invalid inputs fall back to a linear ramp.
 
 Copy `config.example.json` to `config.json` if desired. Denylists accept labels,
 function names or sampler aliases. User configuration is kept across updates.
@@ -77,7 +78,11 @@ background thread. New algorithms require a reviewed update.
 
 ## Validation and limits
 
-316 numerical checks passed using Forge Neo 2.34, PyTorch 2.13.0,
+[Version 1.3.1 test results and coverage](docs/AUDIT.md) include the full
+sampler and scheduler matrix. At very low step counts, iPNDM V with Tan can
+produce low contrast on Qwen 2.1. Try 12 or more steps or Qwen 2.1 Dynamic.
+
+For the earlier 1.3.0 build, 316 numerical checks passed using Forge Neo 2.34, PyTorch 2.13.0,
 Python 3.13 and RTX 5090. The suite covers 54 samplers × CPU/CUDA ×
 epsilon/flow inputs and 100 scheduler cases. Additional assertions cover duplicate registration, unload
 and reload, upstream parsing, same-seed noise, inpainting mask restoration and
@@ -109,8 +114,8 @@ The suite loads Forge libraries without loading checkpoints or starting the UI.
 
 ## Attribution
 
-Original licences and credits are retained in `LICENSE`, `NOTICE`, and
-`licenses/`. The RES4LYF licence restriction remains applicable to its components.
+See `LICENSE`, `NOTICE`, and `licenses/` for source credits, license texts and
+two outstanding upstream license checks. The RES4LYF licence restriction remains applicable to its components.
 See those files before redistributing or offering hosted services.
 
 ## Special Thanks
@@ -120,7 +125,7 @@ See those files before redistributing or offering hosted services.
 - **[r/malcolmrey](https://www.reddit.com/r/malcolmrey/)** - community discussion and testing
 - **[Haoming02 / sd-webui-forge-classic (neo branch)](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo)** - the Forge Neo tree this extension targets
 - **[envy-ai / ComfyUI-DPMpp-2M-Sharp](https://github.com/envy-ai/ComfyUI-DPMpp-2M-Sharp)** - the DPM++ 2M Sharp family ported here
-- **[RES4LYF](https://github.com/ClashLuke/DrChaos_Diffusers_Backend)** - original source of the RES4LYF trunks ported here
+- **[RES4LYF](https://github.com/ClownsharkBatwing/RES4LYF)** - original source of the RES4LYF trunks ported here
 - **[ComfyUI](https://github.com/comfyanonymous/ComfyUI)** - reference for upstream sampler/scheduler coverage
 - **[k-diffusion](https://github.com/crowsonkb/k-diffusion)** - the sampler maths this project builds on
 - The Forge / AUTOMATIC1111 community - for the extension ecosystem this plugs into

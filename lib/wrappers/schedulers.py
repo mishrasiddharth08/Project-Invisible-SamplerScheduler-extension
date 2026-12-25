@@ -29,7 +29,7 @@ _SAFE_EVAL_GLOBALS = {
     "abs": abs,
     "min": min,
     "max": max,
-    "pow": pow,
+    "pow": math.pow,
     "round": round,
     "exp": math.exp,
     "log": math.log,
@@ -121,6 +121,17 @@ def laplace_scheduler(n, sigma_min, sigma_max, device="cpu"):
     x = torch.linspace(0, 1, n, device=device)
     lmb = mu - beta * torch.sign(0.5 - x) * torch.log(1 - 2 * torch.abs(0.5 - x) + epsilon)
     sigmas = torch.clamp(torch.exp(lmb), min=sigma_min, max=sigma_max)
+    if n > 1 and (sigmas[:-1] == sigmas[1:]).any():
+        # Clipping can give a flow model many identical starting levels.
+        # Resample the same Laplace distribution inside the allowed log range.
+        def cdf(sigma):
+            z = (math.log(sigma) - mu) / beta
+            return .5 * math.exp(z) if z <= 0 else 1 - .5 * math.exp(-z)
+
+        q = torch.linspace(cdf(sigma_max), cdf(sigma_min), n, dtype=torch.float64, device=device)
+        log_sigmas = mu - beta * torch.sign(q - .5) * torch.log(2 * torch.minimum(q, 1 - q))
+        sigmas = log_sigmas.exp().to(sigmas.dtype)
+        sigmas[0], sigmas[-1] = float(sigma_max), float(sigma_min)
     return torch.cat([sigmas, sigmas.new_zeros([1])])
 
 
@@ -128,8 +139,6 @@ def karras_dynamic_scheduler(n, sigma_min, sigma_max, device="cpu"):
     """Karras et al. (2022), with rho oscillating along the schedule."""
     rho = 7.0
     ramp = torch.linspace(0, 1, n, device=device)
-    min_inv_rho = sigma_min ** (1 / rho)
-    max_inv_rho = sigma_max ** (1 / rho)
     sigmas = torch.zeros_like(ramp)
     for i in range(n):
         local_rho = math.cos(i * math.tau / n) * 2 + rho
@@ -152,20 +161,23 @@ def _custom_scheduler(n, sigma_min, sigma_max, device):
     executing arbitrary code.
     """
     expression = _custom_expression()
+    if len(expression) > 2000:
+        return torch.cat([torch.linspace(sigma_max, sigma_min, n, device=device), torch.zeros(1, device=device)])
 
     if expression.startswith("[") and expression.endswith("]"):
         try:
             sigmas_list = [float(v) for v in expression.strip("[]").split(",")]
         except ValueError:
             return torch.cat([torch.linspace(sigma_max, sigma_min, n, device=device), torch.zeros(1, device=device)])
-        if len(sigmas_list) < 2:
+        if (len(sigmas_list) < 2 or not all(math.isfinite(v) and v >= 0 for v in sigmas_list)
+                or any(a <= b for a, b in zip(sigmas_list, sigmas_list[1:]))):
             return torch.cat([torch.linspace(sigma_max, sigma_min, n, device=device), torch.zeros(1, device=device)])
         if sigmas_list[0] == 1.0 and sigmas_list[-1] == 0.0:
             sigmas_list = [v * (sigma_max - sigma_min) + sigma_min for v in sigmas_list]
         xs = numpy.linspace(0, 1, len(sigmas_list))
-        ys = numpy.log(numpy.clip(sigmas_list[::-1], 1e-8, None))
+        ys = numpy.log(numpy.clip(sigmas_list, 1e-8, None))
         new_ys = numpy.interp(numpy.linspace(0, 1, n), xs, ys)
-        sigmas = torch.tensor(numpy.exp(new_ys)[::-1].copy(), device=device, dtype=torch.float32)
+        sigmas = torch.tensor(numpy.exp(new_ys), device=device, dtype=torch.float32)
         return torch.cat([sigmas, sigmas.new_zeros([1])])
 
     sigmas = torch.linspace(sigma_max, sigma_min, n, device=device)
@@ -180,11 +192,23 @@ def _custom_scheduler(n, sigma_min, sigma_max, device):
         allowed = (ast.Expression, ast.Constant, ast.Name, ast.Load, ast.BinOp,
                    ast.UnaryOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow,
                    ast.Mod, ast.USub, ast.UAdd, ast.Call)
-        if len(expression) > 2000 or any(not isinstance(node, allowed) for node in ast.walk(tree)):
+        nodes = list(ast.walk(tree))
+        if len(nodes) > 256 or any(not isinstance(node, allowed) for node in nodes):
             raise ValueError("unsupported expression syntax")
-        for node in ast.walk(tree):
+        for node in nodes:
+            if isinstance(node, ast.Constant) and (type(node.value) not in (float, int) or not math.isfinite(node.value)):
+                raise ValueError("expected a finite number")
             if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in _SAFE_EVAL_GLOBALS):
                 raise ValueError("unsupported function")
+        # Evaluate powers in floating point, including nested integer powers.
+        class FloatPowers(ast.NodeTransformer):
+            def visit_BinOp(self, node):
+                self.generic_visit(node)
+                if isinstance(node.op, ast.Pow):
+                    return ast.Call(func=ast.Name(id="pow", ctx=ast.Load()), args=[node.left, node.right], keywords=[])
+                return node
+
+        tree = ast.fix_missing_locations(FloatPowers().visit(tree))
         code = compile(tree, "<pi-ss custom sigmas>", "eval")
         for s in range(n):
             env["x"] = (s / (n - 1)) if n > 1 else 0.0
@@ -204,7 +228,7 @@ def custom_scheduler(n, sigma_min, sigma_max, device):
         return torch.zeros(1, device=device)
     result = _custom_scheduler(n, sigma_min, sigma_max, device)
     if (torch.isfinite(result).all() and (result[:-1] > 0).all()
-            and (result[:-1] >= result[1:]).all()):
+            and (result[:-1] > result[1:]).all()):
         return result
     from .. import warn
     warn("custom scheduler must be finite, positive and descending; using a linear ramp")
@@ -252,13 +276,17 @@ def beta57_scheduler(n, sigma_min, sigma_max, inner_model, device):
     alpha, beta = 0.5, 0.7
     total_timesteps = len(inner_model.sigmas) - 1
     ts = 1 - numpy.linspace(0, 1, n, endpoint=False)
-    ts = numpy.rint(stats.beta.ppf(ts, alpha, beta) * total_timesteps)
-
-    sigs: list[float] = []
-    for t in ts:
-        sigs.append(float(inner_model.sigmas[int(t)]))
-    sigs.append(0.0)
-    return torch.FloatTensor(sigs).to(device)
+    positions = stats.beta.ppf(ts, alpha, beta) * total_timesteps
+    indices = numpy.rint(positions).astype(int)
+    table = inner_model.sigmas
+    if numpy.any(numpy.diff(indices) == 0):
+        # Avoid zero-width multistep intervals when several quantiles round
+        # to the same timestep. Keep the original discrete curve otherwise.
+        values = numpy.interp(positions, numpy.arange(len(table)), torch.as_tensor(table).cpu().numpy())
+    else:
+        values = [float(table[i]) for i in indices]
+    sigmas = torch.as_tensor(values, dtype=torch.float32, device=device)
+    return torch.cat([sigmas, sigmas.new_zeros(1)])
 
 
 def qwen21_shift(tokens):
@@ -285,9 +313,13 @@ def qwen21_scheduler(n, sigma_min=None, sigma_max=None, device="cpu",
             tokens = 4096
     mu = qwen21_shift(tokens)
     t = torch.linspace(1., 1. / n, n, dtype=torch.float64, device="cpu")
-    levels = 1. / (1. + math.exp(-mu) * (1. / t - 1.))
+    levels = t
     if n > 1:
-        levels = 1. - (1. - levels) * (.98 / (1. - levels[-1]))
+        # Cancel the common exp(-mu) factor before stretching. At very large
+        # resolutions, subtracting two values rounded to 1 gives 0/0.
+        u = 1. / t - 1.
+        tail = u / (1. + math.exp(-mu) * u)
+        levels = 1. - .98 * tail / tail[-1]
     return torch.cat((levels, levels.new_zeros(1))).to(device=device, dtype=torch.float32)
 
 

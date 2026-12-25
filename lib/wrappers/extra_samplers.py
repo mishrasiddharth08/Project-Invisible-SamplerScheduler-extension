@@ -10,6 +10,7 @@ from modules_forge.packages.k_diffusion import utils
 from modules_forge.packages.k_diffusion.sampling import res_multistep
 
 from . import sa_solver
+from .comfy_ported import _noise_sampler
 
 def _is_const(sampling) -> bool:
     return sampling.prediction_type == "const"
@@ -62,7 +63,7 @@ def get_ancestral_step(sigma_from, sigma_to, eta=1.0):
 
 
 def default_noise_sampler(x):
-    return lambda sigma, sigma_next: torch.randn_like(x)
+    return _noise_sampler(x)
 
 
 class BatchedBrownianTree:
@@ -139,8 +140,8 @@ def sample_dpmpp_sde_cfg_pp(model, x, sigmas, extra_args=None, callback=None, di
         return x
 
     sigma_min, sigma_max = sigmas[sigmas > 0].min(), sigmas.max()
-    noise_sampler = BrownianTreeNoiseSampler(x, sigma_min, sigma_max, seed=extra_args.get("seed", None), cpu=True) if noise_sampler is None else noise_sampler
-    extra_args = {} if extra_args is None else extra_args
+    noise_sampler = BrownianTreeNoiseSampler(x, sigma_min, sigma_max, seed=(extra_args or {}).get("seed"), cpu=True) if noise_sampler is None else noise_sampler
+    extra_args = dict(extra_args or {})
     
     temp = [0]
     def post_cfg_function(args):
@@ -189,9 +190,9 @@ def sample_dpmpp_sde_cfg_pp(model, x, sigmas, extra_args=None, callback=None, di
 @torch.no_grad()
 def sample_dpmpp_2s_ancestral_cfg_pp(model, x, sigmas, extra_args=None, callback=None, disable=None, noise_sampler=None, eta=1.0, s_noise=1.0):
     """Ancestral sampling with DPM-Solver++(2S) second-order steps and CFG++."""
-    extra_args = {} if extra_args is None else extra_args
+    extra_args = dict(extra_args or {})
     seed = extra_args.get("seed", None)
-    noise_sampler = default_noise_sampler(x) if noise_sampler is None else noise_sampler
+    noise_sampler = _noise_sampler(x, seed) if noise_sampler is None else noise_sampler
 
     temp = [0]
     def post_cfg_function(args):
@@ -231,7 +232,7 @@ def sample_dpmpp_2s_ancestral_cfg_pp(model, x, sigmas, extra_args=None, callback
 @torch.no_grad()
 def sample_gradient_estimation(model, x, sigmas, extra_args=None, callback=None, disable=None, ge_gamma=2., cfg_pp=False):
     """Gradient-estimation sampler. Paper: https://openreview.net/pdf?id=o2ND9v0CeK"""
-    extra_args = {} if extra_args is None else extra_args
+    extra_args = dict(extra_args or {})
     s_in = x.new_ones([x.shape[0]])
     old_d = None
 
@@ -277,15 +278,15 @@ def sample_gradient_estimation_cfg_pp(model, x, sigmas, extra_args=None, callbac
 
 @torch.no_grad()
 def sample_res_multistep_cfg_pp(model, x, sigmas, extra_args=None, callback=None, disable=None, s_noise=1., noise_sampler=None):
-    return res_multistep(model, x, sigmas, extra_args=extra_args, callback=callback, disable=disable, s_noise=s_noise, noise_sampler=noise_sampler, eta=0., cfg_pp=True)
+    return res_multistep(model, x, sigmas, extra_args=dict(extra_args or {}), callback=callback, disable=disable, s_noise=s_noise, noise_sampler=noise_sampler, eta=0., cfg_pp=True)
 
 @torch.no_grad()
 def sample_res_multistep_ancestral(model, x, sigmas, extra_args=None, callback=None, disable=None, eta=1., s_noise=1., noise_sampler=None):
-    return res_multistep(model, x, sigmas, extra_args=extra_args, callback=callback, disable=disable, s_noise=s_noise, noise_sampler=noise_sampler, eta=eta, cfg_pp=False)
+    return res_multistep(model, x, sigmas, extra_args=dict(extra_args or {}), callback=callback, disable=disable, s_noise=s_noise, noise_sampler=noise_sampler, eta=eta, cfg_pp=False)
 
 @torch.no_grad()
 def sample_res_multistep_ancestral_cfg_pp(model, x, sigmas, extra_args=None, callback=None, disable=None, eta=1., s_noise=1., noise_sampler=None):
-    return res_multistep(model, x, sigmas, extra_args=extra_args, callback=callback, disable=disable, s_noise=s_noise, noise_sampler=noise_sampler, eta=eta, cfg_pp=True)
+    return res_multistep(model, x, sigmas, extra_args=dict(extra_args or {}), callback=callback, disable=disable, s_noise=s_noise, noise_sampler=noise_sampler, eta=eta, cfg_pp=True)
 
 @torch.no_grad()
 def sample_seeds_2(model, x, sigmas, extra_args=None, callback=None, disable=None, eta=1., s_noise=1., noise_sampler=None, r=0.5, solver_type="phi_1"):
@@ -295,9 +296,9 @@ def sample_seeds_2(model, x, sigmas, extra_args=None, callback=None, disable=Non
     if solver_type not in {"phi_1", "phi_2"}:
         raise ValueError("solver_type must be 'phi_1' or 'phi_2'")
 
-    extra_args = {} if extra_args is None else extra_args
+    extra_args = dict(extra_args or {})
     seed = extra_args.get("seed", None)
-    noise_sampler = default_noise_sampler(x) if noise_sampler is None else noise_sampler
+    noise_sampler = _noise_sampler(x, seed) if noise_sampler is None else noise_sampler
     s_in = x.new_ones([x.shape[0]])
     inject_noise = eta > 0 and s_noise > 0
 
@@ -355,9 +356,9 @@ def sample_seeds_3(model, x, sigmas, extra_args=None, callback=None, disable=Non
     """SEEDS-3 - Stochastic Explicit Exponential Derivative-free Solvers (VP Data Prediction) stage 3.
     arXiv: https://arxiv.org/abs/2305.14267 (NeurIPS 2023)
     """
-    extra_args = {} if extra_args is None else extra_args
+    extra_args = dict(extra_args or {})
     seed = extra_args.get("seed", None)
-    noise_sampler = default_noise_sampler(x) if noise_sampler is None else noise_sampler
+    noise_sampler = _noise_sampler(x, seed) if noise_sampler is None else noise_sampler
     s_in = x.new_ones([x.shape[0]])
     inject_noise = eta > 0 and s_noise > 0
 
@@ -420,9 +421,9 @@ def sample_sa_solver(model, x, sigmas, extra_args=None, callback=None, disable=F
     """Stochastic Adams Solver with predictor-corrector method (NeurIPS 2023)."""
     if len(sigmas) <= 1:
         return x
-    extra_args = {} if extra_args is None else extra_args
+    extra_args = dict(extra_args or {})
     seed = extra_args.get("seed", None)
-    noise_sampler = default_noise_sampler(x) if noise_sampler is None else noise_sampler
+    noise_sampler = _noise_sampler(x, seed) if noise_sampler is None else noise_sampler
     s_in = x.new_ones([x.shape[0]])
 
     model_sampling = model.inner_model.predictor
@@ -480,7 +481,7 @@ def sample_sa_solver(model, x, sigmas, extra_args=None, callback=None, disable=F
                 is_corrector_step=True,
             )
             pred_mat = torch.stack(pred_list[-corrector_order_used:], dim=1)    # (B, K, ...)
-            corr_res = torch.tensordot(pred_mat, b_coeffs, dims=([1], [0]))  # (B, ...)
+            corr_res = torch.tensordot(pred_mat.to(b_coeffs.dtype), b_coeffs, dims=([1], [0]))  # (B, ...)
             x = sigmas[i] / sigmas[i - 1] * (-(tau_t ** 2) * h).exp() * x + corr_res
 
             if tau_t > 0 and s_noise > 0:
@@ -509,7 +510,7 @@ def sample_sa_solver(model, x, sigmas, extra_args=None, callback=None, disable=F
                 is_corrector_step=False,
             )
             pred_mat = torch.stack(pred_list[-predictor_order_used:], dim=1)    # (B, K, ...)
-            pred_res = torch.tensordot(pred_mat, b_coeffs, dims=([1], [0]))  # (B, ...)
+            pred_res = torch.tensordot(pred_mat.to(b_coeffs.dtype), b_coeffs, dims=([1], [0]))  # (B, ...)
             h = lambdas[i + 1] - lambdas[i]
             x_pred = sigmas[i + 1] / sigmas[i] * (-(tau_t ** 2) * h).exp() * x + pred_res
 
@@ -538,9 +539,9 @@ def sample_exp_heun_2_x0_sde(model, x, sigmas, extra_args=None, callback=None, d
 @torch.no_grad()
 def sample_euler_a2(model, x, sigmas, extra_args=None, callback=None, disable=None, noise_sampler=None, eta=1.0, s_noise=1.0, extrapolation=0.425):
     """Euler ancestral sampler that averages two noise paths and extrapolates along their mean direction."""
-    extra_args = {} if extra_args is None else extra_args
+    extra_args = dict(extra_args or {})
     seed = extra_args.get("seed", None)
-    noise_sampler = default_noise_sampler(x) if noise_sampler is None else noise_sampler
+    noise_sampler = _noise_sampler(x, seed) if noise_sampler is None else noise_sampler
     s_in = x.new_ones([x.shape[0]])
 
     for i in trange(len(sigmas) - 1, disable=disable):

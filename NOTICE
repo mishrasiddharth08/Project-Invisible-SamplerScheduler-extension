@@ -23,8 +23,7 @@ component taken on its own.
               coefficient tables reused by the ported DEIS sampler.
 
    THIS COMPONENT CARRIES THE COMMERCIAL-SERVICE RESTRICTION. It is the reason
-   LICENSE opens with that rider. See LICENSE for the exact wording and for how
-   to build without it.
+   LICENSE opens with that rider. See LICENSE and licenses/RES4LYF.txt for the wording.
 
    Modified here: lib/wrappers/res4lyf/_compat.py. The upstream shim replaced
    the whole `comfy` module in sys.modules; this version adopts the host's
@@ -42,8 +41,8 @@ component taken on its own.
               SCHEDULER_NAMES from comfy/samplers.py over the network. It parses
               text only; no downloaded code is imported or executed.
 
-   The maths is verbatim. Four host-API adaptations are documented in that
-   file's header.
+   Host adaptations are documented in the module header. The local port
+   also guards stalled adaptive steps and handles first-order histories.
 
    Sub-components inside comfy_ported.py that carry their own, more permissive
    upstream licences:
@@ -126,7 +125,7 @@ code removed, open an issue and it will be handled promptly.
                bundled RES 2S/2M no-correction (and Sharp) paths
                (RES 2S NC, RES 2M NC, RES 2S NC Sharp, RES 2M NC Sharp).
 
-   The sampler maths is verbatim; three ComfyUI host-API touch points were
+   Three ComfyUI host-API touch points were
    swapped for this extension's existing helpers (documented in the module
    header). The bundled RES 2S/2M paths are upstream's extraction from RES4LYF
    (commit 5e72fe3) and carry the upstream RES4LYF licence terms; see
@@ -141,3 +140,31 @@ code removed, open an issue and it will be handled promptly.
    The Qwen 2.1 Dynamic curve implements Qwen/Qwen-Image-2.1 scheduler
    parameters with local PyTorch operations. See docs/UPSTREAM.md.
    The RES NC adapters now restore the input tensor precision on return.
+
+--------------------------------------------------------------------------------
+Source checks for 1.3.1
+--------------------------------------------------------------------------------
+Local changes to the RES4LYF integration address seed selection, terminal
+sigma rounding and optional resume buffers. The Sharp integration handles
+repeated timesteps and respects an explicit seed.
+
+The following files reproduce the upstream license texts.
+   licenses/RES4LYF.txt
+       https://github.com/ClownsharkBatwing/RES4LYF/blob/main/LICENSE
+       https://github.com/envy-ai/ComfyUI-DPMpp-2M-Sharp/blob/main/LICENSE.RES4LYF
+   licenses/ComfyUI-GPL-3.0.txt
+       https://github.com/Comfy-Org/ComfyUI/blob/master/LICENSE
+       https://github.com/envy-ai/ComfyUI-DPMpp-2M-Sharp/blob/main/LICENSE
+   licenses/HeunPP2-MIT.txt
+       https://github.com/Carzit/sd-webui-samplers-scheduler/blob/main/LICENSE
+   licenses/k-diffusion-MIT.txt
+       https://github.com/crowsonkb/k-diffusion/blob/master/LICENSE
+   licenses/diff-sampler-Apache-2.0.txt
+       https://github.com/zju-pi/diff-sampler/blob/main/LICENSE
+   licenses/Clybius-BSD-3-Clause.txt
+       https://github.com/Clybius/ComfyUI-Extra-Samplers/blob/main/LICENSE
+
+The upstream READMEs for entries 3 and 4 did not establish a standalone
+license. Checks for LICENSE and LICENSE.md were inconclusive. Confirm the
+terms for those contributions with their authors before relying on a
+redistribution or commercial-use permission.

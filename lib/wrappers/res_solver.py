@@ -25,7 +25,7 @@ class RefinedExpCallback(Protocol):
     def __call__(self, payload: RefinedExpCallbackPayload) -> None: ...
 
 class NoiseSampler(Protocol):
-    def __call__(self, x: FloatTensor) -> FloatTensor: ...
+    def __call__(self, sigma: FloatTensor, sigma_next: FloatTensor) -> FloatTensor: ...
 
 class StepOutput(NamedTuple):
     x_next: FloatTensor
@@ -217,7 +217,7 @@ def sample_refined_exp_s(
     disable: Optional[bool] = None,
     ita: FloatTensor = torch.zeros((1,)),
     c2 = .5,
-    noise_sampler: NoiseSampler = default_noise_sampler,
+    noise_sampler: Optional[NoiseSampler] = None,
     simple_phi_calc = False,
     momentum = 0.0,
 ):
@@ -240,25 +240,33 @@ def sample_refined_exp_s(
       noise_sampler (`NoiseSampler`, *optional*, defaults to `torch.randn_like`): method used for adding noise
       simple_phi_calc (`bool`, *optional*, defaults to `True`): True = calculate phi_i,j(-h) via simplified formulae specific to j={1,2}. False = Use general solution that works for any j. Mathematically equivalent, but could be numeric differences.
     """
-    #assert sigmas[-1] == 0
-    device = x.device
-    ita = ita.to(device)
-    sigmas = sigmas.to(device)
-  
-    sigma_min, sigma_max = sigmas[sigmas > 0].min(), sigmas.max()
-  
-    seed = (int(x[0,0,0,0].item()) * 1234567890) % 65536
-    generator = torch.Generator(device='cpu').manual_seed(seed)
-  
+    extra_args = {} if extra_args is None else extra_args
+    sigmas = torch.unique_consecutive(sigmas.to(x.device))
+    if len(sigmas) < 2:
+        return x
+    sigma_max = sigmas[0]
+    # A scalar applies to every step. Avoid RNG draws and CPU transfers at ita=0.
+    strengths = torch.as_tensor(ita).flatten().tolist()
+    if len(strengths) not in (1, len(sigmas) - 1, len(sigmas)):
+        raise ValueError("ita requires one value or one per step")
+    if any(not math.isfinite(v) or v < 0 for v in strengths):
+        raise ValueError("ita must be finite and nonnegative")
+    if any(strengths) and noise_sampler is None:
+        noise_sampler = default_noise_sampler(x)
+
+    def perturb(index, sigma, sigma_next):
+        strength = strengths[index if len(strengths) > 1 else 0]
+        if not strength:
+            return sigma, x
+        sigma_hat = sigma * (1 + strength)
+        eps = noise_sampler(sigma, sigma_next)
+        return sigma_hat, x + (sigma_hat ** 2 - sigma ** 2).sqrt() * eps
+
     vel, vel_2 = None, None
     with tqdm(disable=disable, total=len(sigmas)-(1 if denoise_to_zero else 2)) as pbar:
         for i, (sigma, sigma_next) in enumerate(pairwise(sigmas[:-1].split(1))):
             time = sigmas[i] / sigma_max
-            if 'sigma' not in locals():
-                sigma = sigmas[i]
-            eps = torch.randn(x.shape, generator=generator).to(x)
-            sigma_hat = sigma * (1 + ita)
-            x_hat = x + (sigma_hat ** 2 - sigma ** 2).sqrt() * eps
+            sigma_hat, x_hat = perturb(i, sigma, sigma_next)
             x_next, denoised, denoised2, vel, vel_2 = _refined_exp_sosu_step(
                 model,
                 x_hat,
@@ -285,10 +293,10 @@ def sample_refined_exp_s(
                 callback(payload)
             x = x_next
         if denoise_to_zero:
-            eps = torch.randn(x.shape, generator=generator).to(x)
-            sigma_hat = sigma * (1 + ita)
-            x_hat = x + (sigma_hat ** 2 - sigma ** 2).sqrt() * eps
-            x_next: FloatTensor = model(x_hat, sigma.to(x_hat.device).repeat(x_hat.size(0)), **extra_args)
+            i = len(sigmas) - 2
+            sigma = sigmas[-2:-1]
+            sigma_hat, x_hat = perturb(i, sigma, sigmas[-1:])
+            x_next = model(x_hat, sigma_hat.repeat(x_hat.size(0)), **extra_args)
             pbar.update()
             
             if callback is not None:
@@ -297,8 +305,8 @@ def sample_refined_exp_s(
                     i=i,
                     sigma=sigma,
                     sigma_hat=sigma_hat,
-                    denoised=denoised,
-                    denoised2=denoised2,
+                    denoised=x_next,
+                    denoised2=x_next,
                 )
                 callback(payload)
             x = x_next

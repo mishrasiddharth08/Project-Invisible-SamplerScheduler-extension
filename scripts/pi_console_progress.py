@@ -57,7 +57,7 @@ def _watch(shared):
             covered = pending = False
             baseline = getattr(total_bar(), "n", 0)
         if (value <= 0 or value == previous or not state.job
-                or covered or shared.cmd_opts.disable_console_progressbars):
+                or shared.cmd_opts.disable_console_progressbars):
             return
         total = state.sampling_steps
         if not total or total <= 0:
@@ -66,7 +66,10 @@ def _watch(shared):
         pending = False
 
         # A completed or stalled total from a previous stage is not coverage.
-        if bar is None and getattr(total_bar(), "n", 0) > baseline:
+        current = getattr(total_bar(), "n", 0)
+        advancing = current > baseline
+        baseline = current
+        if bar is None and advancing:
             return
         with tqdm.get_lock():
             other_bar = any(
@@ -77,6 +80,9 @@ def _watch(shared):
             close()
             covered = True
             return
+        if covered and value >= total:
+            return  # avoid flashing a second bar for a completed native pass
+        covered = False
         if bar is None:
             bar = tqdm(total=total, desc="Sampling", file=shared.progress_print_out,
                        dynamic_ncols=True)
